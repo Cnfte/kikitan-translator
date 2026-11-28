@@ -13,7 +13,11 @@ namespace KikitanTranslator.Capture;
 public class Microphone : ICapture
 {
     public event OnData? OnDataReceived;
-    private bool _paused;
+    private volatile bool _paused;
+    private volatile bool _pttEnabled;
+    private volatile bool _pttActive;
+    private long _pttHoldUntilMs;
+    private int _pttSilenceFlushFrames;
     
     private MiniAudioEngine _engine;
     private WebRtcApmModifier? _apmModifier;
@@ -124,6 +128,35 @@ public class Microphone : ICapture
         Log.Information("[MIC]  Capture has stopped");
     }
 
+    public void SetPushToTalkMode(bool enabled)
+    {
+        _pttEnabled = enabled;
+        if (!enabled)
+        {
+            _pttActive = false;
+            _pttHoldUntilMs = 0;
+            _pttSilenceFlushFrames = 0;
+        }
+    }
+
+    public void SetPushToTalkActive(bool active, int releaseDelayMs = 350)
+    {
+        if (active)
+        {
+            _pttActive = true;
+            _pttHoldUntilMs = 0;
+            _pttSilenceFlushFrames = 0;
+        }
+        else if (_pttActive)
+        {
+            _pttActive = false;
+            int tail = Math.Clamp(releaseDelayMs, 0, 1500);
+            _pttHoldUntilMs = Environment.TickCount64 + tail;
+            // ~12 frames (~720ms at 960 samples / 16kHz) of trailing silence to cleanly flush VAD/STT
+            _pttSilenceFlushFrames = 12;
+        }
+    }
+
     public void Pause()
     {
         Log.Verbose("[MIC]  Capture paused");
@@ -141,6 +174,22 @@ public class Microphone : ICapture
     private void AudioProcessCallback(Span<float> samples, Capability capability)
     {
         if (_paused) return;
+
+        if (_pttEnabled)
+        {
+            long now = Environment.TickCount64;
+            bool inActiveOrTail = _pttActive || (now < _pttHoldUntilMs);
+            if (!inActiveOrTail)
+            {
+                if (_pttSilenceFlushFrames > 0)
+                {
+                    _pttSilenceFlushFrames--;
+                    OnDataReceived?.Invoke(new float[samples.Length], false);
+                }
+                return;
+            }
+        }
+
         _apmModifier?.Process(samples, samples.Length);
 
         bool part1 = _vad.SpeechDetection(samples.Slice(0, 480));

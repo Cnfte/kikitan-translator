@@ -32,6 +32,9 @@ import {
     Download as DownloadIcon,
     Search as SearchIcon,
     Replay as ReplayIcon,
+    VolumeUp as VolumeUpIcon,
+    Public as PublicIcon,
+    Keyboard as KeyboardIcon,
 } from "@mui/icons-material";
 
 import {
@@ -43,6 +46,7 @@ import {
 import { localization } from "../util/localization";
 import { providerLabel } from "../util/providers";
 import {
+    applyPreset,
     controlKikitan,
     manualTranslate,
     registerMicrophoneChangedCallback,
@@ -82,6 +86,12 @@ export default function Kikitan({ state }: { state: app_state }) {
                 break;
             case "GEMINI_INVALID_API_KEY":
                 setNotification({ open: true, message: localization.invalid_api_key_gemini[state.config.language], severity });
+                break;
+            case "SILICONFLOW_NO_API_KEY":
+                setNotification({ open: true, message: localization.stt_missing_siliconflow_key[state.config.language], severity });
+                break;
+            case "CUSTOM_STT_NO_URL":
+                setNotification({ open: true, message: localization.stt_missing_custom_url[state.config.language], severity });
                 break;
             default: {
                 const apiKeyError = /^([A-Z0-9_]+)_(NO_API_KEY|INVALID_API_KEY)$/.exec(message);
@@ -217,8 +227,64 @@ export default function Kikitan({ state }: { state: app_state }) {
         "&.Mui-focused .MuiOutlinedInput-notchedOutline": { border: "1px solid var(--accent-blue)" },
     };
 
+    const languagePresets = state.config.language_presets ?? [];
+    const pttEnabled = !!state.config.hotkeys?.ptt_enabled;
+    const pttKey = state.config.hotkeys?.ptt_key || "V";
+
     return (
-        <div className="flex flex-col flex-1 h-full min-h-0 w-full max-w-full gap-3 justify-between select-none font-sans overflow-hidden">
+        <div className="flex flex-col flex-1 h-full min-h-0 w-full max-w-full gap-2.5 justify-between select-none font-sans overflow-hidden">
+
+            {/* 0. Compact Scene Language Presets & Live Mode Indicators */}
+            {(languagePresets.length > 0 || pttEnabled || state.config.desktop_auto_detect) && (
+                <div className="flex items-center justify-between gap-2 shrink-0 min-w-0 px-0.5">
+                    <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 py-0.5">
+                        {languagePresets.map((preset) => {
+                            const isActive =
+                                state.config.active_preset_id === preset.id &&
+                                state.config.source_language === preset.source_language &&
+                                state.config.target_language === preset.target_language &&
+                                !!state.config.desktop_auto_detect === !!preset.desktop_auto_detect;
+                            return (
+                                <button
+                                    key={preset.id}
+                                    type="button"
+                                    onClick={() => applyPreset(preset.id)}
+                                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                                        isActive
+                                            ? "bg-[var(--accent-blue)] text-white font-semibold shadow-sm"
+                                            : "liquid-glass-clear apple-text-secondary hover:apple-text-primary"
+                                    }`}
+                                >
+                                    {preset.name}
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {state.config.desktop_auto_detect && (
+                            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium badge-pastel-blue whitespace-nowrap">
+                                <PublicIcon sx={{ fontSize: 13 }} />
+                                <span>{localization.desktop_auto_badge[state.config.language]}</span>
+                            </span>
+                        )}
+                        {pttEnabled && (
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-all ${
+                                state.ptt_active
+                                    ? "badge-pastel-green font-semibold"
+                                    : "liquid-glass-clear apple-text-secondary"
+                            }`}>
+                                <KeyboardIcon sx={{ fontSize: 13 }} />
+                                <span>
+                                    {state.ptt_active
+                                        ? localization.ptt_active_badge[state.config.language]
+                                        : `${localization.ptt_standby_badge[state.config.language]} (${pttKey})`}
+                                </span>
+                            </span>
+                        )}
+                    </div>
+                </div>
+            )}
             
             {/* 1. Spacious Apple Translate Dual Stage (No nested inner boxes) */}
             <div data-telemetry="stage-grid" className="grid grid-cols-[minmax(0,1fr),auto,minmax(0,1fr)] gap-2.5 sm:gap-3 items-stretch flex-1 min-h-0 min-w-0">
@@ -452,6 +518,22 @@ export default function Kikitan({ state }: { state: app_state }) {
                     >
                         <HeadphonesIcon sx={{ fontSize: 14 }} />
                         <span className="hidden md:inline">{localization.desktop_audio?.[state.config.language] ?? "桌面音频"}</span>
+                    </button>
+                </Tooltip>
+
+                {/* Foreign Language TTS Quick Toggle Pill */}
+                <Tooltip title={localization.tts_section_title[state.config.language]}>
+                    <button
+                        disabled={state.is_linux}
+                        onClick={() => setConfig("tts_enabled", !state.config.tts_enabled)}
+                        className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
+                            state.config.tts_enabled
+                                ? "badge-pastel-green font-semibold"
+                                : "liquid-glass-clear apple-text-secondary hover:apple-text-primary"
+                        }`}
+                    >
+                        <VolumeUpIcon sx={{ fontSize: 15 }} />
+                        <span className="hidden lg:inline">{localization.tts_short[state.config.language]}</span>
                     </button>
                 </Tooltip>
 

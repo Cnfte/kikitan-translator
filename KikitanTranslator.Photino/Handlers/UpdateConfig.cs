@@ -206,6 +206,54 @@ public class UpdateConfig(Manager manager) : IHandler
                 doNotRestart = true;
 
                 break;
+            case "language_presets":
+                AppConfig.ConfigObject.LanguagePresets = d.Value is JArray presets
+                    ? presets.ToObject<List<LanguagePreset>>() ?? []
+                    : [];
+                doNotRestart = true;
+
+                break;
+            case "active_preset_id":
+                AppConfig.ConfigObject.ActivePresetId = d.Value?.ToString() ?? "";
+                doNotRestart = true;
+
+                break;
+            case "hotkeys":
+                AppConfig.ConfigObject.Hotkeys = d.Value is JObject hkObj
+                    ? hkObj.ToObject<HotkeyBindings>() ?? new HotkeyBindings()
+                    : new HotkeyBindings();
+                doNotRestart = true;
+
+                break;
+            case "tts_enabled":
+                AppConfig.ConfigObject.TtsEnabled = Convert.ToBoolean(d.Value);
+                if (!AppConfig.ConfigObject.TtsEnabled) manager.StopTts();
+                doNotRestart = true;
+
+                break;
+            case "tts_provider":
+            case "tts_voice":
+            case "tts_rate":
+            case "tts_volume":
+            case "tts_output_device":
+            case "tts_monitor_enabled":
+            case "tts_monitor_device":
+            case "tts_monitor_volume":
+            case "tts_openai_model":
+            case "tts_openai_voice":
+            case "tts_passthrough_mode":
+            case "tts_passthrough_volume":
+            case "tts_auto_open_mic":
+            case "tts_osc_voice_mode":
+            case "chatbox_auto_split":
+                TryApplyField(d.Field, d.Value);
+                doNotRestart = true;
+
+                break;
+            case "desktop_auto_detect":
+                AppConfig.ConfigObject.DesktopAutoDetect = Convert.ToBoolean(d.Value);
+
+                break;
             default:
                 if (!TryApplyField(d.Field, d.Value))
                 {

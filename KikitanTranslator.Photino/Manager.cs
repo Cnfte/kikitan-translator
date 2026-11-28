@@ -32,6 +32,7 @@ public class Mic
 public class AppState
 {
     [JsonProperty("microphones")] public Mic[] Microphones;
+    [JsonProperty("output_devices")] public OutputAudioDevice[] OutputDevices = [];
     [JsonProperty("config")] public ConfigObject Config;
     [JsonProperty("status")] public int Status;
     [JsonProperty("app_version")] public string AppVersion = CloudUpdater.CurrentAppVersion;
@@ -40,6 +41,7 @@ public class AppState
     [JsonProperty("is_linux")] public bool IsLinux;
     [JsonProperty("is_appimage")] public bool IsAppimage;
     [JsonProperty("is_muted")] public bool IsMuted;
+    [JsonProperty("ptt_active")] public bool PttActive;
 }
 
 public class RecognitionData
@@ -68,6 +70,11 @@ public class Manager
 
     private CloudUpdateInfo? _pendingUpdate;
     private int _updateInProgress;
+
+    private readonly Chatbox _chatbox = new();
+    private readonly TtsService _ttsService = new();
+    private readonly MicPassthroughMixer _passthroughMixer = new();
+    private readonly GlobalHotkeyService _hotkeyService;
 
     private Connector _connector;
 
@@ -112,7 +119,32 @@ public class Manager
         
         _appState.IsLinux = !RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
         _appState.IsAppimage = _appState.IsLinux && Environment.GetEnvironmentVariable("KIKITAN_NOT_APPIMAGE") == null;
+        _appState.OutputDevices = TtsService.GetOutputDevices();
         _connector = connector;
+
+        _mic.SetPushToTalkMode(AppConfig.ConfigObject.Hotkeys.PttEnabled);
+        _ttsService.IsVrChatMuted = () => _appState.IsMuted;
+        _ttsService.OnError += msg => SendNotification(msg, 1);
+        _ttsService.OnPlaybackStateChanged += playing => _passthroughMixer.SetTtsPlaying(playing);
+        _passthroughMixer.OnWarning += msg => SendNotification(msg, 1);
+        _passthroughMixer.SyncWithConfig();
+
+        _hotkeyService = new GlobalHotkeyService();
+        _hotkeyService.OnPttStateChanged += active =>
+        {
+            _mic.SetPushToTalkActive(active, AppConfig.ConfigObject.Hotkeys.PttReleaseDelayMs);
+            _appState.PttActive = active;
+            SendUpdateToUI();
+        };
+        _hotkeyService.OnActionTriggered += HandleHotkeyAction;
+
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { _hotkeyService.Dispose(); } catch { }
+            try { _passthroughMixer.Dispose(); } catch { }
+            try { _ttsService.Dispose(); } catch { }
+            try { _chatbox.CancelPending(); } catch { }
+        };
 
         // Cloud update check via gx.txt (VERSION + RELEASES_URL)
         _ = Task.Run(CheckForUpdateAsync);
@@ -120,6 +152,9 @@ public class Manager
         AppConfig.OnUpdate += () =>
         {
             _appState.Config = AppConfig.ConfigObject;
+            _mic.SetPushToTalkMode(AppConfig.ConfigObject.Hotkeys.PttEnabled);
+            _hotkeyService.UpdateBindings(AppConfig.ConfigObject.Hotkeys);
+            _passthroughMixer.SyncWithConfig();
 
             SyncOverlayTheme();
             SendUpdateToUI();
@@ -248,8 +283,6 @@ public class Manager
         }, false));
         if (AppConfig.ConfigObject.SendToChatbox)
         {
-            var chatbox = new Chatbox();
-            
             _microphoneKikitan.AddOutput(new Custom((r, t, f) =>
             {
                 if (!_running) return;
@@ -259,9 +292,21 @@ public class Manager
                     return;
                 }
                 
-                chatbox.Send(r, t, f);
+                _chatbox.Send(r, t, f);
             }, true));
         }
+
+        // Foreign language TTS output (virtual microphone + optional local monitor + OSC auto-mic)
+        _microphoneKikitan.AddOutput(new Custom((r, t, f) =>
+        {
+            if (!_running || !f) return;
+            if (!AppConfig.ConfigObject.TtsEnabled) return;
+            if (AppConfig.ConfigObject.DisableWhenMuted && _appState.IsMuted && !AppConfig.ConfigObject.TtsAutoOpenMic) return;
+
+            string textToSpeak = AppConfig.ConfigObject.SpeechToTextOnly ? r : (string.IsNullOrWhiteSpace(t) ? r : t);
+            string lang = AppConfig.ConfigObject.SpeechToTextOnly ? AppConfig.ConfigObject.SourceLanguage : AppConfig.ConfigObject.TargetLanguage;
+            _ttsService.Enqueue(textToSpeak, lang);
+        }, false));
         
         if (AppConfig.ConfigObject.SendUserData)
         {
@@ -279,10 +324,44 @@ public class Manager
 
         if (AppConfig.ConfigObject.DesktopTranslation && !_appState.IsLinux)
         {
-            IRecognizer rDesktop = CreateRecognizer(_loopback);
+            IRecognizer rDesktop;
+            if (AppConfig.ConfigObject.DesktopAutoDetect && AppConfig.ConfigObject.Recognizer == 0)
+            {
+                var cfg = AppConfig.ConfigObject;
+                if (!string.IsNullOrWhiteSpace(cfg.GroqApiKey))
+                {
+                    Log.Information("[APP] Desktop multilingual auto-detect active: borrowing Groq Whisper");
+                    rDesktop = CreateRecognizer(_loopback, 1);
+                }
+                else if (!string.IsNullOrWhiteSpace(cfg.SiliconflowApiKey))
+                {
+                    Log.Information("[APP] Desktop multilingual auto-detect active: borrowing SiliconFlow SenseVoice");
+                    rDesktop = CreateRecognizer(_loopback, 4);
+                }
+                else if (!string.IsNullOrWhiteSpace(cfg.OpenAiApiKey))
+                {
+                    Log.Information("[APP] Desktop multilingual auto-detect active: borrowing OpenAI STT");
+                    rDesktop = CreateRecognizer(_loopback, 3);
+                }
+                else if (!string.IsNullOrWhiteSpace(cfg.GlmApiKey))
+                {
+                    Log.Information("[APP] Desktop multilingual auto-detect active: borrowing Zhipu GLM-ASR");
+                    rDesktop = CreateRecognizer(_loopback, 5);
+                }
+                else
+                {
+                    Log.Warning("[APP] Desktop auto-detect requested with Bing and no multilingual STT key; falling back to fixed target language");
+                    SendNotification("桌面多语自动识别需要 Groq / 硅基流动 / OpenAI / 智谱 / Gemini 或本地 Whisper 引擎，当前已回退为固定目标语种。", 1);
+                    rDesktop = CreateRecognizer(_loopback);
+                }
+            }
+            else
+            {
+                rDesktop = CreateRecognizer(_loopback);
+            }
             
             _desktopKikitan = new Kikitan(rDesktop, _translator, new ErrorHandler(_connector), true);
-            Log.Information($"[APP] Desktop pipeline starting: recognizer={rDesktop.GetType().Name}, overlayAvailable={_writer != null}");
+            Log.Information($"[APP] Desktop pipeline starting: recognizer={rDesktop.GetType().Name}, autoDetect={AppConfig.ConfigObject.DesktopAutoDetect}, overlayAvailable={_writer != null}");
             if (_writer != null)
             {
                 _desktopKikitan.AddOutput(new Custom((recognized, translated, final) =>
@@ -304,12 +383,46 @@ public class Manager
         SendUpdateToUI();
     }
 
-    private static IRecognizer CreateRecognizer(ICapture capture) => AppConfig.ConfigObject.Recognizer switch
+    private static IRecognizer CreateRecognizer(ICapture capture, int? recognizerOverride = null)
     {
-        1 => new GroqRecognizer(capture),
-        2 => new Gemini(capture),
-        _ => new Bing(capture),
-    };
+        var cfg = AppConfig.ConfigObject;
+        int id = recognizerOverride ?? cfg.Recognizer;
+
+        return id switch
+        {
+            1 => new GroqRecognizer(capture),
+            2 => new Gemini(capture),
+            3 => new OpenAiCompatibleSttRecognizer(capture, new SttEndpointConfig(
+                Tag: "OPENAI-STT",
+                BaseUrl: string.IsNullOrWhiteSpace(cfg.OpenAiBaseUrl) ? "https://api.openai.com/v1" : cfg.OpenAiBaseUrl,
+                ApiKey: cfg.OpenAiApiKey,
+                Model: cfg.OpenaiSttModel,
+                RequireApiKey: true,
+                MissingConfigErrorCode: "OPENAI_NO_API_KEY")),
+            4 => new OpenAiCompatibleSttRecognizer(capture, new SttEndpointConfig(
+                Tag: "SILICONFLOW",
+                BaseUrl: cfg.SiliconflowBaseUrl,
+                ApiKey: cfg.SiliconflowApiKey,
+                Model: cfg.SiliconflowSttModel,
+                RequireApiKey: true,
+                MissingConfigErrorCode: "SILICONFLOW_NO_API_KEY")),
+            5 => new OpenAiCompatibleSttRecognizer(capture, new SttEndpointConfig(
+                Tag: "GLM-ASR",
+                BaseUrl: string.IsNullOrWhiteSpace(cfg.GlmBaseUrl) ? "https://open.bigmodel.cn/api/paas/v4" : cfg.GlmBaseUrl,
+                ApiKey: cfg.GlmApiKey,
+                Model: cfg.GlmSttModel,
+                RequireApiKey: true,
+                MissingConfigErrorCode: "GLM_NO_API_KEY")),
+            6 => new OpenAiCompatibleSttRecognizer(capture, new SttEndpointConfig(
+                Tag: "CUSTOM-STT",
+                BaseUrl: cfg.CustomSttBaseUrl,
+                ApiKey: cfg.CustomSttApiKey,
+                Model: cfg.CustomSttModel,
+                RequireApiKey: false,
+                MissingConfigErrorCode: "CUSTOM_STT_NO_URL")),
+            _ => new Bing(capture),
+        };
+    }
 
     /// <summary>
     /// Translator indices: 0 = Google Translate, 1 = Groq, 2 = Gemini (the Gemini
@@ -433,6 +546,9 @@ public class Manager
         Log.Information($"[APP] Stopping...");
         _running = false;
 
+        _chatbox.CancelPending();
+        _ttsService.StopAll();
+
         _microphoneKikitan?.Dispose();
         _microphoneKikitan = null;
         _desktopKikitan?.Dispose();
@@ -440,6 +556,7 @@ public class Manager
 
         ClearOverlay();
         _appState.Status = 0;
+        _appState.PttActive = false;
         SendUpdateToUI();
     }
 
@@ -485,8 +602,14 @@ public class Manager
 
                 if (AppConfig.ConfigObject.SendToChatbox)
                 {
-                    var chatbox = new Chatbox();
-                    chatbox.Send(text, translated, true);
+                    _chatbox.Send(text, translated, true);
+                }
+
+                if (AppConfig.ConfigObject.TtsEnabled)
+                {
+                    string speakText = AppConfig.ConfigObject.SpeechToTextOnly ? text : (string.IsNullOrWhiteSpace(translated) ? text : translated);
+                    string speakLang = AppConfig.ConfigObject.SpeechToTextOnly ? AppConfig.ConfigObject.SourceLanguage : AppConfig.ConfigObject.TargetLanguage;
+                    _ttsService.Enqueue(speakText, speakLang);
                 }
 
                 if (AppConfig.ConfigObject.SendUserData)
@@ -501,6 +624,86 @@ public class Manager
                 _errorHandler.OnError($"Manual translation failed: {ex.Message}");
             }
         });
+    }
+
+    public void ApplyPreset(string presetId)
+    {
+        var preset = AppConfig.ConfigObject.LanguagePresets.FirstOrDefault(p =>
+            string.Equals(p.Id, presetId, StringComparison.OrdinalIgnoreCase));
+        if (preset == null) return;
+
+        Log.Information($"[APP] Applying preset: id={preset.Id}, name={preset.Name}, {preset.SourceLanguage}->{preset.TargetLanguage}, autoDetect={preset.DesktopAutoDetect}");
+        AppConfig.ConfigObject.ApplyPreset(preset);
+        RestartIfRunning();
+        SendNotification($"已切换语言预设：{preset.Name}", 3);
+    }
+
+    public Task<string?> TestTtsAsync() => _ttsService.TestSpeakAsync();
+
+    public void StopTts() => _ttsService.StopAll();
+
+    public void RefreshOutputDevices()
+    {
+        _appState.OutputDevices = TtsService.GetOutputDevices();
+        SendUpdateToUI();
+    }
+
+    public void SetHotkeyRecording(bool recording) => _hotkeyService.SetRecordingSuspended(recording);
+
+    public void SendNotification(string msg, int level = 0)
+    {
+        _connector.Send(JsonConvert.SerializeObject(new Message
+        {
+            Method = "notification",
+            Data = JsonConvert.SerializeObject(new { msg, level })
+        }));
+    }
+
+    private void HandleHotkeyAction(HotkeyAction action)
+    {
+        try
+        {
+            switch (action)
+            {
+                case HotkeyAction.ToggleListening:
+                    if (_running) Stop();
+                    else Start();
+                    break;
+                case HotkeyAction.ToggleDesktopTranslation:
+                    AppConfig.ConfigObject.DesktopTranslation = !AppConfig.ConfigObject.DesktopTranslation;
+                    RestartIfRunning();
+                    SendNotification(AppConfig.ConfigObject.DesktopTranslation ? "已开启桌面音频翻译" : "已关闭桌面音频翻译", 0);
+                    break;
+                case HotkeyAction.ClearOverlay:
+                    ClearOverlay();
+                    break;
+                case HotkeyAction.CyclePreset:
+                    var presets = AppConfig.ConfigObject.LanguagePresets;
+                    if (presets.Count > 0)
+                    {
+                        int curIdx = presets.FindIndex(p => p.Id == AppConfig.ConfigObject.ActivePresetId);
+                        var next = presets[(curIdx + 1) % presets.Count];
+                        ApplyPreset(next.Id);
+                    }
+                    break;
+                case HotkeyAction.QuickPhrase1:
+                case HotkeyAction.QuickPhrase2:
+                case HotkeyAction.QuickPhrase3:
+                case HotkeyAction.QuickPhrase4:
+                case HotkeyAction.QuickPhrase5:
+                    int idx = (int)(action - HotkeyAction.QuickPhrase1);
+                    var phrases = AppConfig.ConfigObject.QuickPhrases;
+                    if (idx >= 0 && idx < phrases.Count && !string.IsNullOrWhiteSpace(phrases[idx]))
+                    {
+                        ManualTranslate(phrases[idx]);
+                    }
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning($"[HK] Hotkey action {action} failed: {ex.Message}");
+        }
     }
 
     public async Task<CloudUpdateCheckResult> CheckForUpdateAsync()

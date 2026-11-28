@@ -39,9 +39,22 @@ public class Kikitan : IDisposable
 
     public void Start()
     {
-        _recognizer.Start(_isLoopback ? AppConfig.ConfigObject.TargetLanguage : AppConfig.ConfigObject.SourceLanguage, _errorHandler);
+        string startLanguage;
+        if (_isLoopback)
+        {
+            bool supportsAuto = _recognizer is IAutoDetectLanguageRecognizer or Base.Recognizers.Gemini;
+            startLanguage = AppConfig.ConfigObject.DesktopAutoDetect && supportsAuto
+                ? "auto"
+                : AppConfig.ConfigObject.TargetLanguage;
+        }
+        else
+        {
+            startLanguage = AppConfig.ConfigObject.SourceLanguage;
+        }
+
+        _recognizer.Start(startLanguage, _errorHandler);
         _running = true;
-        Log.Information($"[KKTN] Recognizer start result: desktop={_isLoopback}, status={_recognizer.Status()}");
+        Log.Information($"[KKTN] Recognizer start result: desktop={_isLoopback}, lang={startLanguage}, status={_recognizer.Status()}");
         
         Task.Run(QueueWorker);
     }
@@ -77,11 +90,16 @@ public class Kikitan : IDisposable
         try
         {
             var textToProcess = text;
+            bool desktopAuto = _isLoopback && AppConfig.ConfigObject.DesktopAutoDetect;
+            string? detectedDesktopLang = (_recognizer as IAutoDetectLanguageRecognizer)?.LastDetectedLanguage;
+
             if (AppConfig.ConfigObject.AiSemanticCorrection)
             {
                 try
                 {
-                    var srcLang = _isLoopback ? AppConfig.ConfigObject.TargetLanguage : AppConfig.ConfigObject.SourceLanguage;
+                    var srcLang = _isLoopback
+                        ? (desktopAuto ? (detectedDesktopLang ?? "auto") : AppConfig.ConfigObject.TargetLanguage)
+                        : AppConfig.ConfigObject.SourceLanguage;
                     var corrected = AiSemanticCorrector.Correct(text, srcLang, AppConfig.ConfigObject);
                     if (!string.IsNullOrWhiteSpace(corrected) && corrected != text)
                     {
@@ -98,8 +116,31 @@ public class Kikitan : IDisposable
             var textForTranslate = _translator is GoogleTranslate ? ApplyGlossaryForNonLlm(textToProcess) : textToProcess;
 
             var translationTimer = System.Diagnostics.Stopwatch.StartNew();
-            Log.Debug($"[KKTN] Translation started: desktop={_isLoopback}, translator={_translator.GetType().Name}, chars={textForTranslate.Length}, transcriptionOnly={AppConfig.ConfigObject.SpeechToTextOnly}");
-            var translated = AppConfig.ConfigObject.SpeechToTextOnly ? "" : _isLoopback ? _translator.Translate(textForTranslate, AppConfig.ConfigObject.TargetLanguage, AppConfig.ConfigObject.SourceLanguage) : _translator.Translate(textForTranslate, AppConfig.ConfigObject.SourceLanguage, AppConfig.ConfigObject.TargetLanguage);
+            Log.Debug($"[KKTN] Translation started: desktop={_isLoopback}, autoDetect={desktopAuto}, detected={detectedDesktopLang ?? "none"}, translator={_translator.GetType().Name}, chars={textForTranslate.Length}, transcriptionOnly={AppConfig.ConfigObject.SpeechToTextOnly}");
+
+            string? translated;
+            if (AppConfig.ConfigObject.SpeechToTextOnly)
+            {
+                translated = "";
+            }
+            else if (_isLoopback)
+            {
+                string userNativePrefix = (AppConfig.ConfigObject.SourceLanguage ?? "zh").Split('-')[0].ToLowerInvariant();
+                if (desktopAuto && !string.IsNullOrEmpty(detectedDesktopLang) && detectedDesktopLang.Equals(userNativePrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Speaker is already speaking the user's native language; skip redundant translation
+                    translated = textToProcess;
+                }
+                else
+                {
+                    string srcForTranslate = desktopAuto ? (detectedDesktopLang ?? "auto") : AppConfig.ConfigObject.TargetLanguage;
+                    translated = _translator.Translate(textForTranslate, srcForTranslate, AppConfig.ConfigObject.SourceLanguage);
+                }
+            }
+            else
+            {
+                translated = _translator.Translate(textForTranslate, AppConfig.ConfigObject.SourceLanguage, AppConfig.ConfigObject.TargetLanguage);
+            }
         
             Log.Debug($"[KKTN] Translation completed: desktop={_isLoopback}, elapsedMs={translationTimer.ElapsedMilliseconds}, resultChars={translated?.Length}, hasResult={translated != null}");
             if (translated == null) Log.Warning($"[KKTN] No translation result; final output skipped: desktop={_isLoopback}");

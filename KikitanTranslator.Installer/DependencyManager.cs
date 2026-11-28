@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Text.Json;
 using Microsoft.Win32;
@@ -11,7 +12,8 @@ public enum DependencyId
     WebView2,
     DotNetDesktop9,
     AspNetCore9,
-    VcRedistX64
+    VcRedistX64,
+    VbAudioCable
 }
 
 public sealed class DependencyItem
@@ -63,6 +65,13 @@ public static class DependencyManager
             Id = DependencyId.VcRedistX64,
             Name = "Visual C++ 2015–2022 Redistributable (x64)",
             Description = "支持 Silero VAD 语音检测、SkiaSharp 与本地网络库（必需）"
+        },
+        new DependencyItem
+        {
+            Id = DependencyId.VbAudioCable,
+            Name = "VB-Audio Virtual Cable (虚拟声卡)",
+            Description = "用于外语 TTS 声传与物理麦原声透传混音输出至 VRChat 麦克风（推荐 · 可选）",
+            Required = false
         }
     ];
 
@@ -106,8 +115,55 @@ public static class DependencyManager
                     item.StatusNote = item.IsInstalled ? $"已安装 v{ver}" : "未检测到 x64 运行库，需要安装";
                     break;
                 }
+                case DependencyId.VbAudioCable:
+                {
+                    bool installed = IsVbAudioCableInstalled();
+                    item.IsInstalled = installed;
+                    item.InstalledVersion = string.Empty;
+                    item.StatusNote = installed ? "已安装虚拟声卡驱动" : "未检测到（可选，用于外语声传）";
+                    break;
+                }
             }
         }
+    }
+
+    private static bool IsVbAudioCableInstalled()
+    {
+        try
+        {
+            using var svc = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\VBAudioVACWDM");
+            if (svc != null) return true;
+        }
+        catch { }
+
+        string[] uninstallRoots =
+        [
+            @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+            @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+        ];
+        foreach (var root in uninstallRoots)
+        {
+            try
+            {
+                using var baseKey = Registry.LocalMachine.OpenSubKey(root);
+                if (baseKey == null) continue;
+                foreach (var subName in baseKey.GetSubKeyNames())
+                {
+                    if (subName.Contains("VBCABLE", StringComparison.OrdinalIgnoreCase) ||
+                        subName.Contains("VB-Audio", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                    using var sub = baseKey.OpenSubKey(subName);
+                    var display = sub?.GetValue("DisplayName") as string;
+                    if (!string.IsNullOrEmpty(display) &&
+                        (display.Contains("VB-Cable", StringComparison.OrdinalIgnoreCase) ||
+                         display.Contains("VB-Audio Virtual Cable", StringComparison.OrdinalIgnoreCase)))
+                        return true;
+                }
+            }
+            catch { }
+        }
+
+        return false;
     }
 
     public static async Task<(bool Success, string Message)> InstallAsync(
@@ -115,6 +171,11 @@ public static class DependencyManager
         IProgress<(int Percent, string Status)> progress,
         CancellationToken ct = default)
     {
+        if (item.Id == DependencyId.VbAudioCable)
+        {
+            return await InstallVbAudioCableAsync(item, progress, ct);
+        }
+
         try
         {
             progress.Report((5, $"正在获取 {item.Name} 官方下载地址..."));
@@ -154,6 +215,91 @@ public static class DependencyManager
             return ok
                 ? (true, proc.ExitCode == 3010 ? "安装成功（部分组件可能需要重启后完全生效）" : "安装成功")
                 : (false, $"安装程序返回代码 {proc.ExitCode}，请确认是否取消了权限授权。");
+        }
+        catch (OperationCanceledException)
+        {
+            return (false, "已取消安装。");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    private static async Task<(bool Success, string Message)> InstallVbAudioCableAsync(
+        DependencyItem item,
+        IProgress<(int Percent, string Status)> progress,
+        CancellationToken ct)
+    {
+        string[] candidateUrls =
+        [
+            "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip",
+            "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack43.zip"
+        ];
+
+        try
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "KikitanInstallerDeps", "VBCable");
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, true); } catch { }
+            }
+            Directory.CreateDirectory(tempDir);
+            string zipPath = Path.Combine(tempDir, "VBCABLE_Driver_Pack.zip");
+
+            Exception? lastErr = null;
+            bool downloaded = false;
+            foreach (var url in candidateUrls)
+            {
+                try
+                {
+                    progress.Report((10, "正在下载 VB-Audio Virtual Cable 官方驱动包..."));
+                    await DownloadFileWithProgressAsync(url, zipPath, (pct, downloadedMb, totalMb) =>
+                    {
+                        int mapped = 10 + (int)(pct * 0.55);
+                        string sizeText = totalMb > 0 ? $"{downloadedMb:F1} / {totalMb:F1} MB" : $"{downloadedMb:F1} MB";
+                        progress.Report((Math.Clamp(mapped, 10, 65), $"正在下载虚拟声卡驱动 ({sizeText})..."));
+                    }, ct);
+                    downloaded = true;
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    lastErr = ex;
+                }
+            }
+
+            if (!downloaded)
+            {
+                return (false, $"无法下载 VB-Audio Virtual Cable 驱动包：{lastErr?.Message ?? "网络异常"}");
+            }
+
+            progress.Report((72, "正在解压虚拟声卡驱动包..."));
+            string extractDir = Path.Combine(tempDir, "extracted");
+            ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
+
+            string? setupExe = Directory.GetFiles(extractDir, "VBCABLE_Setup_x64.exe", SearchOption.AllDirectories).FirstOrDefault()
+                               ?? Directory.GetFiles(extractDir, "VBCABLE_Setup*.exe", SearchOption.AllDirectories).FirstOrDefault();
+            if (string.IsNullOrEmpty(setupExe))
+            {
+                return (false, "驱动包中未找到 VBCABLE_Setup_x64.exe。");
+            }
+
+            progress.Report((82, "正在启动 VB-Cable 驱动安装程序（请在弹出的窗口中点击 Install Driver）..."));
+            var psi = new ProcessStartInfo
+            {
+                FileName = setupExe,
+                WorkingDirectory = Path.GetDirectoryName(setupExe) ?? extractDir,
+                UseShellExecute = true,
+                Verb = "runas"
+            };
+
+            using var proc = Process.Start(psi);
+            if (proc == null) return (false, "无法启动 VB-Cable 安装程序。");
+            await proc.WaitForExitAsync(ct);
+
+            progress.Report((100, "VB-Audio Virtual Cable 安装引导已完成。"));
+            return (true, "安装引导已完成（若系统刚安装完驱动，建议重启电脑或在音频设置中点击刷新设备）。");
         }
         catch (OperationCanceledException)
         {

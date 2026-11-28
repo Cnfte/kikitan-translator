@@ -13,66 +13,82 @@
 
 > **著作权与上游声明 / Copyright & Attribution**
 >
-> 本项目为基于开源项目 [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（上游提交基线 `768eb89`）的二次修改版（v2.2.3-mod）。  
+> 本项目为基于开源项目 [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（上游提交基线 `768eb89`）的二次修改版（当前版本：`v2.5.0`）。  
 > 原项目著作权归 **SergioMarquina**（`Copyright 2024 SergioMarquina`）及原仓库贡献者所有，完整授权条款保留于根目录 [LICENSE.md](LICENSE.md)（MIT License）。请优先通过上方原版作者主页支持原作者。
 
 ---
 
 ## 项目简介
 
-Kikitan Translator 是一款面向 VRChat 的实时语音识别、翻译与聊天框（OSC）同步工具，支持中文、英语（多地区口音）、日语、韩语、西班牙语、法语、德语、俄语等十余种主要语言的实时互译，亦提供纯语音转文字（Transcription Only）模式及 SteamVR / 桌面悬浮字幕叠加显示。
+Kikitan Translator 是一款面向 VRChat 及跨语言语音社交的实时语音识别、翻译、外语声传（TTS）与 OSC Chatbox 同步工具。支持中文、英语、日语、韩语、法语、德语、俄语、西班牙语等数十种语言实时互译，提供纯语音转文字模式、单框聚合自动滚动桌面悬浮窗、物理麦克风原声透传混音及 VRChat OSC 自动开麦联动。
 
 ---
 
-## 本改版改动说明（相较于上游原版）
+## 核心特性（相较于上游原版）
 
-详细按时间线排列的修复与技术条目请参阅 [CHANGELOG.md](CHANGELOG.md)。相较于原版，本改版主要包含以下核心重构与功能新增：
+完整按版本排列的技术变更记录请参阅 [CHANGELOG.md](CHANGELOG.md)。
 
-### 1. 无边框液态玻璃界面与 Windows 桌面稳定性修复
-- **全主题 Liquid Glass 视觉重构**：重写前端主舞台、设置面板与交互控件，支持深色/浅色双主题切换及 **0–100 玻璃磨砂透度实时调节**（`glass_opacity`），支持 640px 至高分屏自适应布局。
-- **彻底无边框化与 Win32 DWM 兼容修复**：
-  - 使用 Photino `Chromeless` + `WS_POPUP` 模式配合 Windows 11 DWM Acrylic 背景属性，消除原生标题栏按钮重影及顶部 `29px` 原生深色横条。
-  - 剥离 `WS_EX_LAYERED` 与开启 `WS_CLIPCHILDREN`，修复窗口向右拉伸超过初始 `900px` 宽度后右侧无响应、竖直分界线以及调整大小时背景闪烁的问题。
-  - 修正无边框窗口最大化工作区边界计算，使最大化后严格贴合屏幕可用工作区且不遮挡系统任务栏；支持四边及四角 8 向鼠标拖拽缩放。
-  - 修复前端 `window_state` 消息解析异常与窗口关闭/重连状态竞态，避免程序启动或退出时产生异常崩溃（如 `0xc0000005` 及内存映射管道冲突）。
-- **独立 UI 诊断日志**：新增 `%APPDATA%\Kikitan Translator\logs\ui_debug.log`，实时记录 Win32 窗口样式、DWM 边界与前端 DOM 布局遥测数据。
+### 1. PC 单框聚合双语悬浮窗与 Liquid Glass 界面
+- **单框时间线聚合与自动滚动**：将「对方」（桌面音频翻译）与「我」（麦克风与手动输入）按时间顺序聚合在同一个无边框大圆角磨砂卡片中显示；短句自适应紧凑尺寸，多轮对话自动平滑滚动并带有顶部 0% 透明渐隐遮罩与右侧极简滚动条。
+- **全功能悬浮窗定制**：支持 6 方位屏幕锚点定位（底部居中/左下/右下/顶部居中/左上/右上）、75%–150% 字号缩放、一键实时预览与清空；点击停止监听后立即清空并隐藏悬浮窗。底层采用 `PerMonitorV2` 高分屏排版与 8 槽环形内存映射管道。
+- **全主题 Liquid Glass 液态玻璃**：深色/浅色双主题切换及 `0–100` 玻璃磨砂透度实时调节（`glass_opacity`），无边框 `WS_POPUP` + Windows 11 DWM Acrylic 合成，消除原生标题栏重影与最大化边缘偏移。
 
-### 2. AI 语音识别后置语义修正（AI Semantic Correction）
-- 新增识别纠错管线：语音识别生成原始文本后，可先交由指定大模型修正同音错字、语气词结巴与断句偏差，再送入翻译引擎或聊天框发送。
-- 支持选择 **自动跟随当前 AI 服务商** 或 **单独指定内置/自定义服务商**，并允许自定义系统提示词（Prompt）。
+### 2. 7 套语音识别（STT）方案与对方多语混聊自动识别
+支持在 **设置 -> 翻译服务设置** 中自由选择语音识别引擎：
 
-### 3. 多模型翻译服务商、自定义端点与低延迟策略
-在原有 Google Translate、Groq、Gemini 基础上，扩展完整大模型接入体系（**Settings -> Translation API**）：
+| 识别方案 | 特点与适用场景 | 多语自动检测 |
+| --- | --- | --- |
+| **Microsoft Bing（默认）** | 免费免 Key，流式低延迟 | 若填了任一云端 STT Key，桌面通道可自动借用 |
+| **Groq Whisper** | 免费 API Key，支持 `whisper-large-v3-turbo`（极速）与 `whisper-large-v3`（高精度） | 原生 99 语种 |
+| **Gemini Live** | 免费 API Key，语音识别与翻译一体 | 原生多语 |
+| **OpenAI Whisper / GPT-4o Transcribe** | 复用 OpenAI API Key 与 Base URL（支持中转站），可选 `gpt-4o-mini-transcribe` / `gpt-4o-transcribe` / `whisper-1` | 原生 99 语种 |
+| **SiliconFlow 硅基流动** | 国内直连免代理、超低延迟，支持 `FunAudioLLM/SenseVoiceSmall` 与 `TeleAI/TeleSpeechASR` | 原生自动检测 |
+| **智谱 GLM-ASR** | 国内直连免代理，直接复用已有 GLM API Key（`glm-asr`） | 原生自动检测 |
+| **自定义 OpenAI 兼容 / 本地离线 Whisper** | 一键预设 `faster-whisper-server` / `Speaches`（`:8000`）与 `whisper.cpp`（`:8080`），支持免 Key 本地离线运行与任意云端中转 | 原生自动检测 |
 
-| 服务商 | 说明 |
-| --- | --- |
-| Google Translate | 免费直连，无需 API 密钥 |
-| Groq | OpenAI 兼容对话接口，支持免费额度 |
-| Gemini | 与 Gemini 实时语音识别协同工作的翻译模型 |
-| OpenAI | OpenAI 官方及兼容格式对话翻译 |
-| Claude | Anthropic Messages API（`x-api-key` 鉴权） |
-| DeepSeek | 深度求索 OpenAI 兼容接口 |
-| Kimi | 月之暗面 Moonshot 对话接口 |
-| GLM | 智谱 BigModel 开放平台接口 |
+- **对方多语混聊自动识别**：桌面音频通道开启后可自动检测对方语种（英/日/韩等）并直译为你的母语；检测到对方说的正是用户母语时智能跳过重复翻译。
+- **AI 语音识别后置语义修正**：语音识别出文本后，可先由指定大模型修正同音错字、口吃与断句偏差再送入翻译。
 
-- **自动模型拉取与自定义 Base URL**：填写 API Key 后自动请求对应接口拉取可用对话模型列表（过滤非文本对话模型），每个内置服务商均支持单独覆盖 Base URL 以适配中转站或镜像网关。
-- **任意自定义中转服务商**：支持在 **Custom providers** 中添加自定义服务商，选择 `OpenAI` / `Claude` / `Gemini` 协议格式，或使用 **Detect protocol** 自动检测端点协议类型。
-- **默认关闭深度思考模式（`disable_thinking`）**：针对实时聊天低延迟需求，默认按服务商规范下发关闭推理参数（如 DeepSeek/Kimi/GLM/Claude 使用 `thinking: {"type": "disabled"}`，OpenAI/Groq 使用 `reasoning_effort: "none"`）；遇到强制开启推理的模型或拒绝该参数的接口时会自动降级兼容并记忆，亦可手动关闭此开关。
+### 3. 外语 TTS 语音合成、内置透传混音与 VRChat OSC 自动开麦
+- **双引擎外语发声**：内置免费免 Key 的 **Microsoft Edge-TTS**（神经语音，集成 `Sec-MS-GEC` v2 签名与自动时钟校准）与 **OpenAI 兼容 TTS**，支持按目标语种自动匹配音色、语速/音量调节、本地耳机耳返监听与一键试听。
+- **内置物理麦克风透传混音器（免 VoiceMeeter）**：通过 `NAudio.Wasapi` 将真实物理麦克风与外语 TTS 统一输出至虚拟声卡（如 `CABLE Input`），支持：
+  - **智能直通**：平时正常透传原声进 VRChat，TTS 播报外语期间自动静音原声防止中英/中日串音。
+  - **始终混合**：原声与外语 TTS 同时混音输出。
+  - 内置防回环啸叫保护，自动拦截物理麦与输出设备指向同一虚拟声卡的错误配置。
+- **VRChat OSC 自动开麦联动（`/input/Voice`）**：TTS 播报外语瞬间自动通过 VRChat 官方 OSC 接口开麦、连续多句期间保持开麦、播完补 250ms 尾音后自动恢复闭麦；支持「切换开麦模式（适配默认按 V / VR 头显开麦）」与「按住说话模式」，全程合规不触碰反作弊（EAC）。
 
-### 4. 内置网络代理管理与 OSC 双路分发
-- **多代理管理与连通性测试（Settings -> Proxy）**：支持添加 HTTP、HTTPS、SOCKS5、SOCKS4/4a 代理及账密认证，单选启用并可实时测试延迟；所有翻译请求、语音识别、模型拉取与 AI 纠错请求均统一经由所选代理转发。
-- **OSC 双端口同步输出**：支持配置目标 IP（`osc_address`）及第二 OSC 目标端口（`osc_secondary_port`），可将打字状态与翻译消息同时分发至 VRChat 及其他监听程序。
+### 4. VRChat 社交效率工具与全局快捷键
+- **场景语言预设一键切换**：内置「英语房」「日语房」「韩语房」「多语混聊」预设并支持自定义增删，主界面顶部一键原子切换双向语种与多语自动识别。
+- **全局快捷键与按键说话（Push-to-Talk）**：基于 Windows 低级键盘与鼠标侧键（`Mouse4` / `Mouse5`）观察钩子，不拦截游戏输入；支持按住说话（含松开尾音缓冲与静音自动截断上屏）、一键启停监听、开关桌面音频翻译、清空悬浮窗、轮换语言预设与快捷短语 1–5 热键。
+- **超长句自动分段发送 Chatbox**：当译文超过 VRChat 144 字符上限时，按句读标点智能拆分为 `(1/N)` 分段并以安全间隔（>= 1.8 秒）顺序播报，新发言到达或停止监听时立即取消旧句残留分段。
+- **快捷短语、自定义翻译词典与历史记录**：主界面内置快捷短语抽屉；支持专有名词/好友昵称/VRChat 黑话固定译法词典；历史记录本地持久化（最多 100 条），支持实时搜索、复制、一键重发与导出 `.txt`。
 
-### 5. 桌面字幕遮罩修正与专用安装向导
-- **桌面字幕条带化与 CJK 自动换行**：桌面叠加窗口改为仅覆盖屏幕底部工作区区域并附带防激活属性，不遮挡系统任务栏、不抢夺焦点、不进入 Alt+Tab；新增中文/日文/韩文无空格文本自动换行排版；支持启动时自动清理异常残留遮罩进程并容错打开命名管道。
-- **Windows 安装与卸载向导（`KikitanTranslator.Installer`）**：新增独立安装程序，集成 WebView2 Runtime / .NET 9 Desktop Runtime / Windows DWM / OSC 端口状态检查、自定义安装路径、配置保留与控制面板卸载支持。
-- **安全隔离上游自动更新**：置空 `Constants.UPDATE_FEED_URL`，避免联网自动更新检查将当前改版客户端覆写回上游原版二进制文件。
+### 5. 多模型翻译服务商、代理与双路 OSC
+- 支持 **Google Translate**、**Groq**、**Gemini**、**OpenAI**、**Claude**、**DeepSeek**、**Kimi**、**GLM** 及任意自定义中转服务商（自动拉取模型、协议自动探测、默认抑制深度思考降低翻译延迟）。
+- 内置 HTTP / HTTPS / SOCKS5 / SOCKS4 代理管理与延迟测试，全局统一路由。
+- 支持 OSC 双端口同步分发（适配 SlimeVR 9002 一键配置）。
+
+### 6. 全新 WPF 交互式安装包与云端自动更新
+- **WPF 自包含单文件安装向导（`KikitanTranslator.Installer`）**：无需预先安装 .NET 运行库即可启动，自动检测并支持交互式一键安装 **WebView2 Runtime**、**.NET 9.0 Windows Desktop Runtime**、**ASP.NET Core 9.0 Runtime**、**Visual C++ 2015–2022 Redistributable (x64)** 以及推荐可选的 **VB-Audio Virtual Cable 虚拟声卡**；覆盖安装自动保留 `config.json`。
+- **云端自动检测与手动检查更新**：启动时及在设置中点击「检查更新」均可拉取云端更新清单核对版本并自动下载覆盖更新，更新完成后首次启动自动展示云端更新日志。
+
+---
+
+## VRChat 无感外语声传推荐配置
+
+1. 在安装向导（或自行）安装 **VB-Audio Virtual Cable**。
+2. 在 **VRChat 音频设置** 中将麦克风选择为 `CABLE Output (VB-Audio Virtual Cable)`。
+3. 在 **Kikitan 主界面** 将麦克风选择为你的真实耳麦。
+4. 在 **Kikitan 设置 -> VRChat 设置 -> 外语 TTS** 中：
+   - 开启外语 TTS，主输出设备选择 `CABLE Input (VB-Audio Virtual Cable)`。
+   - 内置物理麦克风透传混音选择 **「智能直通」**。
+   - 开启 **「VRChat OSC 自动开麦联动」**（默认使用切换开麦模式即可适配桌面与 VR）。
 
 ---
 
 ## 配置文件与日志位置
 
-- **配置文件**：`%APPDATA%\Kikitan Translator\config.json`（Linux 下位于用户应用数据目录内的 `config.json`）
+- **配置文件**：`%APPDATA%\Kikitan Translator\config.json`
 - **运行日志**：`%APPDATA%\Kikitan Translator\logs\`
   - 主程序与后端服务日志：`YYYY-MM-DDTHH-MM-SS.log`
   - 窗口与前端布局调试日志：`ui_debug.log`
@@ -81,34 +97,33 @@ Kikitan Translator 是一款面向 VRChat 的实时语音识别、翻译与聊�
 
 ## 构建说明（.NET 9 + React / Vite）
 
-本仓库已从早期的 Rust/Tauri 架构全面迁移至 **.NET 9 + Photino.NET + React/Vite** 方案。
+本项目采用 **.NET 9 + Photino.NET + React / Vite + WPF** 架构，版本号统一由根目录 [Directory.Build.props](Directory.Build.props) 管理。
 
 ### 环境依赖
-- [.NET SDK 9.0](https://dotnet.microsoft.com/download/dotnet/9.0)（仓库 `global.json` 指定基线为 `9.0.100`）
-- [Node.js](https://nodejs.org/)（建议 v20 及以上，用于构建 `KikitanTranslator.Photino/UserInterface` 前端资源）
-- Windows 平台运行环境：Microsoft Edge WebView2 Runtime（Windows 11 默认内置）
+- [.NET SDK 9.0](https://dotnet.microsoft.com/download/dotnet/9.0)
+- [Node.js](https://nodejs.org/)（建议 v20 及以上）
+- Windows 平台运行环境：Microsoft Edge WebView2 Runtime
 
-### 常用构建命令
+### 一键构建与自动递增版本打包
 
 ```powershell
-# 1. 克隆仓库
+# 1. 克隆仓库并安装前端依赖
 git clone https://github.com/Cnfte/kikitan-translator.git
 cd kikitan-translator
-
-# 2. 安装前端依赖
 cd KikitanTranslator.Photino/UserInterface
 npm install
 cd ../..
 
-# 3. 还原并构建 Windows Release 版本（将自动触发前端 npm run build 及 Overlay 构建）
-dotnet restore kikitan-translator.sln
-dotnet build KikitanTranslator.Photino/KikitanTranslator.Photino.csproj -c Release -r win-x64
+# 2. 一键构建（自动递增修订号、编译前端/主程序/悬浮窗，并打包 Setup EXE 与便携版 ZIP）
+.\build-release.ps1
 
-# 4. 生成单文件图形安装向导程序（如需构建安装器）
-dotnet publish KikitanTranslator.Installer/KikitanTranslator.Installer.csproj -c Release -r win-x64
+# 如需递增次版本号 / 指定版本 / 保持当前版本号：
+.\build-release.ps1 -Bump minor
+.\build-release.ps1 -Bump none
+.\build-release.ps1 -SetVersion 2.5.0
 ```
 
-*注：开发调试 UI 时，可在 `KikitanTranslator.Photino/UserInterface` 目录运行 `npm run dev`，并使用 Debug 配置启动主程序加载本地 Vite 开发服务器（`http://localhost:1420`）。*
+*注：开发调试前端 UI 时，可在 `KikitanTranslator.Photino/UserInterface` 目录运行 `npm run dev`，并使用 Debug 配置启动主程序加载本地 Vite 开发服务器（`http://localhost:1420`）。*
 
 ---
 

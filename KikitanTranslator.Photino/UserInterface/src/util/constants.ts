@@ -54,7 +54,85 @@ export type config = {
     overlay_scale?: number;
     quick_phrases?: string[];
     custom_glossary?: glossary_entry[];
+    language_presets?: language_preset[];
+    active_preset_id?: string;
+    hotkeys?: hotkey_bindings;
+    tts_enabled?: boolean;
+    tts_provider?: string;
+    tts_voice?: string;
+    tts_rate?: number;
+    tts_volume?: number;
+    tts_output_device?: string;
+    tts_monitor_enabled?: boolean;
+    tts_monitor_device?: string;
+    tts_monitor_volume?: number;
+    tts_openai_model?: string;
+    tts_openai_voice?: string;
+    tts_passthrough_mode?: number;
+    tts_passthrough_volume?: number;
+    tts_auto_open_mic?: boolean;
+    tts_osc_voice_mode?: string;
+    chatbox_auto_split?: boolean;
+    desktop_auto_detect?: boolean;
+    groq_stt_model?: string;
+    openai_stt_model?: string;
+    siliconflow_api_key?: string;
+    siliconflow_base_url?: string;
+    siliconflow_stt_model?: string;
+    glm_stt_model?: string;
+    custom_stt_base_url?: string;
+    custom_stt_api_key?: string;
+    custom_stt_model?: string;
 }
+
+export type language_preset = {
+    id: string;
+    name: string;
+    source_language: string;
+    target_language: string;
+    desktop_auto_detect: boolean;
+    tts_voice?: string;
+}
+
+export type hotkey_bindings = {
+    ptt_enabled: boolean;
+    ptt_key: string;
+    ptt_release_delay_ms: number;
+    toggle_listening: string;
+    toggle_desktop_translation: string;
+    clear_overlay: string;
+    cycle_preset: string;
+    quick_phrase_1: string;
+    quick_phrase_2: string;
+    quick_phrase_3: string;
+    quick_phrase_4: string;
+    quick_phrase_5: string;
+}
+
+export type output_audio_device = {
+    name: string;
+    default: boolean;
+    is_virtual: boolean;
+}
+
+export const edgeTtsVoices = [
+    { value: "auto", label: "自动按目标语种匹配 (Auto)" },
+    { value: "en-US-JennyNeural", label: "English (US) - Jenny (Female)" },
+    { value: "en-US-AriaNeural", label: "English (US) - Aria (Female)" },
+    { value: "en-US-GuyNeural", label: "English (US) - Guy (Male)" },
+    { value: "en-GB-SoniaNeural", label: "English (UK) - Sonia (Female)" },
+    { value: "ja-JP-NanamiNeural", label: "日本語 - Nanami (Female)" },
+    { value: "ja-JP-KeitaNeural", label: "日本語 - Keita (Male)" },
+    { value: "ja-JP-AoiNeural", label: "日本語 - Aoi (Female)" },
+    { value: "ko-KR-SunHiNeural", label: "한국어 - SunHi (Female)" },
+    { value: "ko-KR-InJoonNeural", label: "한국어 - InJoon (Male)" },
+    { value: "zh-CN-XiaoxiaoNeural", label: "中文 - Xiaoxiao (Female)" },
+    { value: "zh-CN-YunxiNeural", label: "中文 - Yunxi (Male)" },
+    { value: "fr-FR-DeniseNeural", label: "Français - Denise (Female)" },
+    { value: "de-DE-KatjaNeural", label: "Deutsch - Katja (Female)" },
+    { value: "es-ES-ElviraNeural", label: "Español - Elvira (Female)" },
+    { value: "ru-RU-SvetlanaNeural", label: "Русский - Svetlana (Female)" },
+] as const;
 
 export type glossary_entry = {
     source: string;
@@ -82,6 +160,7 @@ export type proxy_config = {
 
 export type app_state = {
     microphones: { name: string, default: boolean }[];
+    output_devices?: output_audio_device[];
     config: config;
     status: 0 | 1 | 2;
     app_version: string;
@@ -90,6 +169,7 @@ export type app_state = {
     is_linux: boolean;
     is_appimage: boolean;
     is_muted: boolean;
+    ptt_active?: boolean;
 }
 
 export const langSource = [

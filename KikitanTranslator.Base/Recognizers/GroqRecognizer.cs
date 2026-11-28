@@ -7,7 +7,7 @@ using Serilog;
 
 namespace KikitanTranslator.Recognizers;
 
-public class GroqRecognizer : IRecognizer
+public class GroqRecognizer : IAutoDetectLanguageRecognizer
 {
     private const int BitsPerSample = 16;
     private const int Channels = 1;
@@ -26,7 +26,11 @@ public class GroqRecognizer : IRecognizer
     private readonly Queue<(float[] samples, bool speech)> _frameQueue = new();
     private readonly SemaphoreSlim _processingSemaphore = new(1, 1);
 
-    private string _language;
+    private string _language = "";
+    private volatile string? _lastDetectedLanguage;
+
+    /// <summary>Normalized ISO-639-1 code returned by Whisper verbose_json on the most recent utterance.</summary>
+    public string? LastDetectedLanguage => _lastDetectedLanguage;
 
     public GroqRecognizer(ICapture capture)
     {
@@ -171,14 +175,24 @@ public class GroqRecognizer : IRecognizer
             var fileContent = new ByteArrayContent(EncodeWav(samples, sampleRate));
             fileContent.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
             
+            var groqSttModel = string.IsNullOrWhiteSpace(AppConfig.ConfigObject.GroqSttModel)
+                ? "whisper-large-v3-turbo"
+                : AppConfig.ConfigObject.GroqSttModel.Trim();
+
             using var content = new MultipartFormDataContent
             {
                 { fileContent, "file", "audio.wav" },
-                { new StringContent("whisper-large-v3"), "model" },
+                { new StringContent(groqSttModel), "model" },
                 { new StringContent("0"), "temperature" },
                 { new StringContent("verbose_json"), "response_format" },
-                { new StringContent(_language), "language" },
             };
+
+            bool isAuto = string.IsNullOrWhiteSpace(_language) || _language.Equals("auto", StringComparison.OrdinalIgnoreCase);
+            if (!isAuto)
+            {
+                var langCode = _language.Split('-')[0];
+                content.Add(new StringContent(langCode), "language");
+            }
 
             using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.groq.com/openai/v1/audio/transcriptions");
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
@@ -196,8 +210,10 @@ public class GroqRecognizer : IRecognizer
 
             using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
             var transcript = doc.RootElement.TryGetProperty("text", out var textProp) ? textProp.GetString()?.Trim() : null;
+            var rawDetectedLang = doc.RootElement.TryGetProperty("language", out var langProp) ? langProp.GetString()?.Trim() : null;
+            _lastDetectedLanguage = NormalizeWhisperLanguage(rawDetectedLang);
 
-            Log.Debug($"[GROQ] Transcription parsed: request={requestId}, chars={transcript?.Length}, elapsedMs={requestTimer.ElapsedMilliseconds}");
+            Log.Debug($"[GROQ] Transcription parsed: request={requestId}, chars={transcript?.Length}, detectedLang={_lastDetectedLanguage ?? "unknown"}, elapsedMs={requestTimer.ElapsedMilliseconds}");
             if (string.IsNullOrWhiteSpace(transcript)) return;
             OnRecognitionReceived?.Invoke(transcript, true);
         }
@@ -205,6 +221,34 @@ public class GroqRecognizer : IRecognizer
         {
             Log.Error(ex, $"[GROQ] Transcription failed: request={requestId}, elapsedMs={requestTimer.ElapsedMilliseconds}");
         }
+    }
+
+    private static string? NormalizeWhisperLanguage(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        return raw.Trim().ToLowerInvariant() switch
+        {
+            "english" or "en" => "en",
+            "japanese" or "ja" or "jp" => "ja",
+            "chinese" or "mandarin" or "cantonese" or "zh" => "zh",
+            "korean" or "ko" => "ko",
+            "spanish" or "es" => "es",
+            "french" or "fr" => "fr",
+            "german" or "de" => "de",
+            "russian" or "ru" => "ru",
+            "portuguese" or "pt" => "pt",
+            "italian" or "it" => "it",
+            "arabic" or "ar" => "ar",
+            "turkish" or "tr" => "tr",
+            "indonesian" or "id" => "id",
+            "dutch" or "nl" => "nl",
+            "polish" or "pl" => "pl",
+            "swedish" or "sv" => "sv",
+            "vietnamese" or "vi" => "vi",
+            "thai" or "th" => "th",
+            var other when other.Length == 2 => other,
+            _ => null
+        };
     }
 
     private static byte[] EncodeWav(float[] samples, uint sampleRate)

@@ -19,13 +19,17 @@ import {
     DarkMode as DarkModeIcon,
     LightMode as LightModeIcon,
     Refresh as RefreshIcon,
+    Keyboard as KeyboardIcon,
+    VolumeUp as VolumeUpIcon,
+    Stop as StopIcon,
 } from '@mui/icons-material';
 
 import {localization} from "../util/localization";
-import {openURL, overlayAction, requestCheckUpdate, setConfig} from "../util/photino.ts";
-import {app_state} from "../util/constants.ts";
+import {openURL, overlayAction, requestCheckUpdate, requestTtsAction, setConfig} from "../util/photino.ts";
+import {app_state, edgeTtsVoices, langSource, langTo} from "../util/constants.ts";
 import ApiSettings from "./settings/ApiSettings";
 import ProxySettings from "./settings/ProxySettings";
+import HotkeySettings from "./settings/HotkeySettings";
 
 type SettingsProps = {
     closeCallback: () => void;
@@ -55,8 +59,52 @@ export default function SettingsPage({ closeCallback, state, onUpdateFound }: Se
     const [checkingUpdate, setCheckingUpdate] = React.useState(false);
     const [updateCheckMsg, setUpdateCheckMsg] = React.useState<string | null>(null);
     const [updateCheckTone, setUpdateCheckTone] = React.useState<"neutral" | "success" | "error">("neutral");
+    const [presetName, setPresetName] = React.useState("");
+    const [presetSrc, setPresetSrc] = React.useState("zh");
+    const [presetTgt, setPresetTgt] = React.useState("en");
+    const [presetAutoDetect, setPresetAutoDetect] = React.useState(false);
+    const [ttsTesting, setTtsTesting] = React.useState(false);
+    const [ttsStatusMsg, setTtsStatusMsg] = React.useState<string | null>(null);
     const lang = state.config.language;
     const customGlossary = state.config.custom_glossary ?? [];
+    const languagePresets = state.config.language_presets ?? [];
+    const outputDevices = state.output_devices ?? [];
+
+    const handleAddPreset = () => {
+        const name = presetName.trim();
+        if (!name) return;
+        const id = `preset-${Date.now().toString(36)}`;
+        setConfig("language_presets", [
+            ...languagePresets,
+            {
+                id,
+                name,
+                source_language: presetSrc,
+                target_language: presetTgt,
+                desktop_auto_detect: presetAutoDetect,
+                tts_voice: "auto",
+            },
+        ]);
+        setPresetName("");
+    };
+
+    const handleRemovePreset = (id: string) => {
+        setConfig("language_presets", languagePresets.filter(p => p.id !== id));
+    };
+
+    const handleTestTts = () => {
+        if (ttsTesting) return;
+        setTtsTesting(true);
+        setTtsStatusMsg(null);
+        requestTtsAction("test", (res) => {
+            setTtsTesting(false);
+            if (!res.ok) {
+                setTtsStatusMsg(res.error || "TTS 播放测试失败");
+            } else {
+                setTtsStatusMsg("语音测试播放完成");
+            }
+        });
+    };
 
     const handleCheckUpdate = () => {
         if (checkingUpdate) return;
@@ -139,6 +187,11 @@ export default function SettingsPage({ closeCallback, state, onUpdateFound }: Se
             index: 4,
             icon: <ProxyIcon sx={{ fontSize: 17 }} />,
             label: `${localization.proxy_settings[lang]} / ${localization.advanced_settings[lang]}`,
+        },
+        {
+            index: 5,
+            icon: <KeyboardIcon sx={{ fontSize: 17 }} />,
+            label: localization.hotkeys_and_ptt[lang],
         },
     ];
 
@@ -416,25 +469,179 @@ export default function SettingsPage({ closeCallback, state, onUpdateFound }: Se
                                     </Select>
                                 </div>
 
-                                <div className="border-t apple-divider pt-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <p className="text-xs font-semibold apple-text-primary">
-                                            {localization.recognition_service[lang]}
-                                        </p>
-                                        <p className="text-[11px] apple-text-secondary mt-0.5">
-                                            选择实时语音转文字识别引擎
-                                        </p>
+                                <div className="border-t apple-divider pt-4 flex flex-col gap-3">
+                                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-semibold apple-text-primary">
+                                                {localization.recognition_service[lang]}
+                                            </p>
+                                            <p className="text-[11px] apple-text-secondary mt-0.5">
+                                                选择实时语音转文字识别引擎（支持免费云端、国内直连及本地离线 Whisper）
+                                            </p>
+                                        </div>
+                                        <Select
+                                            size="small"
+                                            sx={{ minWidth: { xs: 160, sm: 250 }, maxWidth: "100%", fontSize: "0.8rem" }}
+                                            value={state.config.recognizer}
+                                            onChange={(e) => setConfig("recognizer", e.target.value)}
+                                        >
+                                            <MenuItem value={0}>Microsoft Bing ({localization.default[lang]})</MenuItem>
+                                            <MenuItem value={1}>Groq Whisper ({localization.requires_free_api_key[lang]})</MenuItem>
+                                            <MenuItem value={2}>Gemini Live ({localization.requires_free_api_key[lang]})</MenuItem>
+                                            <MenuItem value={3}>{localization.stt_openai_label[lang]}</MenuItem>
+                                            <MenuItem value={4}>{localization.stt_siliconflow_label[lang]}</MenuItem>
+                                            <MenuItem value={5}>{localization.stt_glm_label[lang]}</MenuItem>
+                                            <MenuItem value={6}>{localization.stt_custom_label[lang]}</MenuItem>
+                                        </Select>
                                     </div>
-                                    <Select
-                                        size="small"
-                                        sx={{ minWidth: { xs: 150, sm: 220 }, maxWidth: "100%", fontSize: "0.82rem" }}
-                                        value={state.config.recognizer}
-                                        onChange={(e) => setConfig("recognizer", e.target.value)}
-                                    >
-                                        <MenuItem value={0}>Microsoft Bing ({localization.default[lang]})</MenuItem>
-                                        <MenuItem value={1}>Groq ({localization.requires_free_api_key[lang]})</MenuItem>
-                                        <MenuItem value={2}>Gemini ({localization.requires_free_api_key[lang]})</MenuItem>
-                                    </Select>
+
+                                    {/* Contextual STT Engine Options */}
+                                    {state.config.recognizer === 1 && (
+                                        <div className="p-3.5 liquid-glass-well rounded-xl flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                                            <span className="text-xs apple-text-secondary">{localization.stt_model_label[lang]}</span>
+                                            <Select
+                                                size="small"
+                                                sx={{ minWidth: 220, fontSize: "0.78rem" }}
+                                                value={state.config.groq_stt_model || "whisper-large-v3-turbo"}
+                                                onChange={(e) => setConfig("groq_stt_model", e.target.value)}
+                                            >
+                                                <MenuItem value="whisper-large-v3-turbo">whisper-large-v3-turbo (极速推荐)</MenuItem>
+                                                <MenuItem value="whisper-large-v3">whisper-large-v3 (高精度)</MenuItem>
+                                            </Select>
+                                        </div>
+                                    )}
+
+                                    {state.config.recognizer === 3 && (
+                                        <div className="p-3.5 liquid-glass-well rounded-xl flex flex-col gap-2.5">
+                                            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                                                <span className="text-xs apple-text-secondary">{localization.stt_model_label[lang]}</span>
+                                                <Select
+                                                    size="small"
+                                                    sx={{ minWidth: 220, fontSize: "0.78rem" }}
+                                                    value={state.config.openai_stt_model || "gpt-4o-mini-transcribe"}
+                                                    onChange={(e) => setConfig("openai_stt_model", e.target.value)}
+                                                >
+                                                    <MenuItem value="gpt-4o-mini-transcribe">gpt-4o-mini-transcribe (推荐)</MenuItem>
+                                                    <MenuItem value="gpt-4o-transcribe">gpt-4o-transcribe (最高精度)</MenuItem>
+                                                    <MenuItem value="whisper-1">whisper-1 (兼容所有中转站)</MenuItem>
+                                                </Select>
+                                            </div>
+                                            <p className="text-[11px] apple-text-tertiary">
+                                                复用「翻译 API → OpenAI」中的 API Key 与 Base URL。
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {state.config.recognizer === 4 && (
+                                        <div className="p-3.5 liquid-glass-well rounded-xl flex flex-col gap-2.5">
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-xs font-medium apple-text-primary">SiliconFlow 硅基流动配置</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openURL("https://cloud.siliconflow.cn/account/ak")}
+                                                    className="text-[11px] text-[var(--accent-blue)] hover:underline cursor-pointer"
+                                                >
+                                                    {localization.get_api_key[lang]}
+                                                </button>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                <TextField
+                                                    size="small"
+                                                    type="password"
+                                                    label="SiliconFlow API Key"
+                                                    value={state.config.siliconflow_api_key || ""}
+                                                    onChange={(e) => setConfig("siliconflow_api_key", e.target.value)}
+                                                />
+                                                <Select
+                                                    size="small"
+                                                    sx={{ fontSize: "0.78rem" }}
+                                                    value={state.config.siliconflow_stt_model || "FunAudioLLM/SenseVoiceSmall"}
+                                                    onChange={(e) => setConfig("siliconflow_stt_model", e.target.value)}
+                                                >
+                                                    <MenuItem value="FunAudioLLM/SenseVoiceSmall">FunAudioLLM/SenseVoiceSmall (推荐)</MenuItem>
+                                                    <MenuItem value="TeleAI/TeleSpeechASR">TeleAI/TeleSpeechASR</MenuItem>
+                                                </Select>
+                                            </div>
+                                            <TextField
+                                                size="small"
+                                                label="Base URL"
+                                                value={state.config.siliconflow_base_url || "https://api.siliconflow.cn/v1"}
+                                                onChange={(e) => setConfig("siliconflow_base_url", e.target.value)}
+                                            />
+                                        </div>
+                                    )}
+
+                                    {state.config.recognizer === 5 && (
+                                        <div className="p-3.5 liquid-glass-well rounded-xl flex flex-col gap-2.5">
+                                            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                                                <span className="text-xs apple-text-secondary">{localization.stt_model_label[lang]}</span>
+                                                <TextField
+                                                    size="small"
+                                                    sx={{ width: 220 }}
+                                                    value={state.config.glm_stt_model || "glm-asr"}
+                                                    onChange={(e) => setConfig("glm_stt_model", e.target.value)}
+                                                />
+                                            </div>
+                                            <p className="text-[11px] apple-text-tertiary">
+                                                复用「翻译 API → GLM (智谱)」中的 API Key 与 Base URL，国内直连无需代理。
+                                            </p>
+                                        </div>
+                                    )}
+
+                                    {state.config.recognizer === 6 && (
+                                        <div className="p-3.5 liquid-glass-well rounded-xl flex flex-col gap-2.5">
+                                            <p className="text-[11px] apple-text-secondary leading-relaxed">
+                                                {localization.stt_custom_url_hint[lang]}
+                                            </p>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                <Button
+                                                    size="small"
+                                                    variant="outlined"
+                                                    onClick={() => {
+                                                        setConfig("custom_stt_base_url", "http://127.0.0.1:8000/v1");
+                                                        setConfig("custom_stt_model", "Systran/faster-whisper-small");
+                                                    }}
+                                                    sx={{ color: "var(--text-primary)", borderColor: "var(--border-glass-strong)", fontSize: "0.7rem", borderRadius: "8px", textTransform: "none" }}
+                                                >
+                                                    本地 Faster-Whisper / Speaches (:8000)
+                                                </Button>
+                                                <Button
+                                                    size="small"
+                                                    variant="outlined"
+                                                    onClick={() => {
+                                                        setConfig("custom_stt_base_url", "http://127.0.0.1:8080/inference");
+                                                        setConfig("custom_stt_model", "whisper-1");
+                                                    }}
+                                                    sx={{ color: "var(--text-primary)", borderColor: "var(--border-glass-strong)", fontSize: "0.7rem", borderRadius: "8px", textTransform: "none" }}
+                                                >
+                                                    本地 Whisper.cpp (:8080)
+                                                </Button>
+                                            </div>
+                                            <TextField
+                                                size="small"
+                                                label="Base URL (自动补全 /audio/transcriptions)"
+                                                placeholder="http://127.0.0.1:8000/v1"
+                                                value={state.config.custom_stt_base_url || ""}
+                                                onChange={(e) => setConfig("custom_stt_base_url", e.target.value)}
+                                            />
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                                <TextField
+                                                    size="small"
+                                                    label={localization.stt_model_label[lang]}
+                                                    placeholder="whisper-1"
+                                                    value={state.config.custom_stt_model || "whisper-1"}
+                                                    onChange={(e) => setConfig("custom_stt_model", e.target.value)}
+                                                />
+                                                <TextField
+                                                    size="small"
+                                                    type="password"
+                                                    label="API Key (本地服务可留空)"
+                                                    value={state.config.custom_stt_api_key || ""}
+                                                    onChange={(e) => setConfig("custom_stt_api_key", e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -545,6 +752,114 @@ export default function SettingsPage({ closeCallback, state, onUpdateFound }: Se
                                     </div>
                                 )}
                             </div>
+
+                            {/* Feature #10: Desktop Multilingual Auto-Detect */}
+                            <div className="liquid-glass-regular rounded-2xl p-4 md:p-5 flex flex-col gap-3">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-semibold apple-text-primary">
+                                            {localization.desktop_auto_detect[lang]}
+                                        </p>
+                                        <p className="text-[11px] apple-text-secondary mt-0.5 leading-relaxed">
+                                            {localization.desktop_auto_detect_desc[lang]}
+                                        </p>
+                                    </div>
+                                    <AppleSwitch
+                                        checked={!!state.config.desktop_auto_detect}
+                                        onChange={(val) => setConfig("desktop_auto_detect", val)}
+                                    />
+                                </div>
+                                {state.config.desktop_auto_detect && state.config.recognizer === 0 && !state.config.groq_api_key && !state.config.siliconflow_api_key && !state.config.openai_api_key && !state.config.glm_api_key && (
+                                    <p className="text-[11px] text-amber-400 leading-relaxed">
+                                        当前识别引擎为 Microsoft Bing 且未配置任何支持多语识别的 API Key；如需桌面多语自动检测，请配置 Groq / 硅基流动 / OpenAI / 智谱 Key 或切换至 Gemini / 本地 Whisper。
+                                    </p>
+                                )}
+                            </div>
+
+                            {/* Feature #2: Room Language Presets Manager */}
+                            <div className="liquid-glass-regular rounded-2xl p-4 md:p-5 flex flex-col gap-3.5">
+                                <div>
+                                    <p className="text-xs font-semibold apple-text-primary">
+                                        {localization.language_presets[lang]}
+                                    </p>
+                                    <p className="text-[11px] apple-text-secondary mt-0.5 leading-relaxed">
+                                        {localization.language_presets_desc[lang]}
+                                    </p>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <TextField
+                                        size="small"
+                                        placeholder={localization.preset_name_placeholder[lang]}
+                                        value={presetName}
+                                        onChange={(e) => setPresetName(e.target.value)}
+                                        onKeyDown={(e) => { if (e.key === "Enter") handleAddPreset(); }}
+                                        sx={{ flex: "1 1 130px" }}
+                                    />
+                                    <Select
+                                        size="small"
+                                        value={presetSrc}
+                                        onChange={(e) => setPresetSrc(e.target.value)}
+                                        sx={{ minWidth: 92, fontSize: "0.78rem" }}
+                                    >
+                                        {langSource.map((item) => (
+                                            <MenuItem key={item.code} value={item.code}>{item.name[lang]}</MenuItem>
+                                        ))}
+                                    </Select>
+                                    <span className="text-xs apple-text-tertiary">→</span>
+                                    <Select
+                                        size="small"
+                                        value={presetTgt}
+                                        onChange={(e) => setPresetTgt(e.target.value)}
+                                        sx={{ minWidth: 92, fontSize: "0.78rem" }}
+                                    >
+                                        {langTo.map((item) => (
+                                            <MenuItem key={item.code} value={item.code}>{item.name[lang]}</MenuItem>
+                                        ))}
+                                    </Select>
+                                    <button
+                                        type="button"
+                                        onClick={() => setPresetAutoDetect(v => !v)}
+                                        className={`h-9 px-2.5 rounded-xl text-[11px] font-medium border transition-all cursor-pointer ${
+                                            presetAutoDetect
+                                                ? "border-[var(--accent-blue)] bg-[var(--accent-blue)]/20 text-[var(--accent-blue)]"
+                                                : "border-[var(--border-glass)] liquid-glass-well apple-text-secondary"
+                                        }`}
+                                    >
+                                        {localization.desktop_auto_badge[lang]}
+                                    </button>
+                                    <Button
+                                        size="small"
+                                        variant="contained"
+                                        disabled={!presetName.trim()}
+                                        onClick={handleAddPreset}
+                                        className="!bg-[var(--accent-blue)] !text-white !font-semibold !rounded-xl !px-3.5 !h-9"
+                                    >
+                                        {localization.glossary_add[lang]}
+                                    </Button>
+                                </div>
+
+                                <div className="flex flex-wrap gap-1.5 pt-1">
+                                    {languagePresets.map((preset) => (
+                                        <div
+                                            key={preset.id}
+                                            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full liquid-glass-well border border-[var(--border-glass)] text-xs"
+                                        >
+                                            <span className="font-semibold apple-text-primary">{preset.name}</span>
+                                            <span className="font-mono text-[10px] apple-text-tertiary">
+                                                {preset.source_language}→{preset.target_language}
+                                                {preset.desktop_auto_detect ? " / Auto" : ""}
+                                            </span>
+                                            <button
+                                                onClick={() => handleRemovePreset(preset.id)}
+                                                className="ml-0.5 apple-text-tertiary hover:text-red-400 text-xs font-bold leading-none"
+                                            >
+                                                ×
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
                         </div>
                     )}
 
@@ -594,6 +909,22 @@ export default function SettingsPage({ closeCallback, state, onUpdateFound }: Se
                                     <AppleSwitch
                                         checked={!!state.config.send_without_waiting_for_finish}
                                         onChange={(val) => setConfig("send_without_waiting_for_finish", val)}
+                                    />
+                                </div>
+
+                                {/* Feature #8: Chatbox Auto-Split */}
+                                <div className="border-t apple-divider pt-4 flex items-center justify-between gap-4">
+                                    <div>
+                                        <p className="text-xs font-semibold apple-text-primary">
+                                            {localization.chatbox_auto_split[lang]}
+                                        </p>
+                                        <p className="text-[11px] apple-text-secondary mt-0.5 leading-relaxed">
+                                            {localization.chatbox_auto_split_desc[lang]}
+                                        </p>
+                                    </div>
+                                    <AppleSwitch
+                                        checked={state.config.chatbox_auto_split ?? true}
+                                        onChange={(val) => setConfig("chatbox_auto_split", val)}
                                     />
                                 </div>
 
@@ -790,6 +1121,284 @@ export default function SettingsPage({ closeCallback, state, onUpdateFound }: Se
                                     </div>
                                 </div>
                             </div>
+
+                            {/* Feature #5: Foreign Language TTS -> Virtual Mic & Local Monitor */}
+                            <div className="liquid-glass-regular rounded-2xl p-5 flex flex-col gap-4">
+                                <div className="flex items-center justify-between gap-4">
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-semibold apple-text-primary">
+                                            {localization.tts_section_title[lang]}
+                                        </p>
+                                        <p className="text-[11px] apple-text-secondary mt-0.5 leading-relaxed">
+                                            {localization.tts_section_desc[lang]}
+                                        </p>
+                                    </div>
+                                    <AppleSwitch
+                                        checked={!!state.config.tts_enabled}
+                                        onChange={(val) => setConfig("tts_enabled", val)}
+                                    />
+                                </div>
+
+                                <div className="border-t apple-divider pt-4 flex flex-col gap-3.5">
+                                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                                        <span className="text-xs apple-text-secondary">{localization.tts_provider_label[lang]}</span>
+                                        <Select
+                                            size="small"
+                                            sx={{ minWidth: 210, fontSize: "0.8rem" }}
+                                            value={state.config.tts_provider || "edge"}
+                                            onChange={(e) => setConfig("tts_provider", e.target.value)}
+                                        >
+                                            <MenuItem value="edge">Microsoft Edge-TTS (免费免 Key)</MenuItem>
+                                            <MenuItem value="openai">OpenAI 兼容 TTS (/audio/speech)</MenuItem>
+                                        </Select>
+                                    </div>
+
+                                    {(state.config.tts_provider || "edge") === "edge" ? (
+                                        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                                            <span className="text-xs apple-text-secondary">{localization.tts_voice_label[lang]}</span>
+                                            <Select
+                                                size="small"
+                                                sx={{ minWidth: 240, maxWidth: "100%", fontSize: "0.78rem" }}
+                                                value={state.config.tts_voice || "auto"}
+                                                onChange={(e) => setConfig("tts_voice", e.target.value)}
+                                            >
+                                                {edgeTtsVoices.map((v) => (
+                                                    <MenuItem key={v.value} value={v.value} sx={{ fontSize: "0.78rem" }}>
+                                                        {v.label}
+                                                    </MenuItem>
+                                                ))}
+                                            </Select>
+                                        </div>
+                                    ) : (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <div>
+                                                <label className="text-[11px] apple-text-secondary mb-1 block">OpenAI TTS Model</label>
+                                                <TextField
+                                                    size="small"
+                                                    fullWidth
+                                                    value={state.config.tts_openai_model || "tts-1"}
+                                                    onChange={(e) => setConfig("tts_openai_model", e.target.value)}
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="text-[11px] apple-text-secondary mb-1 block">OpenAI Voice</label>
+                                                <Select
+                                                    size="small"
+                                                    fullWidth
+                                                    sx={{ fontSize: "0.8rem" }}
+                                                    value={state.config.tts_openai_voice || "nova"}
+                                                    onChange={(e) => setConfig("tts_openai_voice", e.target.value)}
+                                                >
+                                                    {["alloy", "nova", "shimmer", "echo", "onyx", "fable"].map((v) => (
+                                                        <MenuItem key={v} value={v}>{v}</MenuItem>
+                                                    ))}
+                                                </Select>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                                        <span className="text-xs apple-text-secondary">{localization.tts_output_device[lang]}</span>
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <Select
+                                                size="small"
+                                                sx={{ minWidth: 210, maxWidth: 280, fontSize: "0.78rem" }}
+                                                value={state.config.tts_output_device || ""}
+                                                onChange={(e) => setConfig("tts_output_device", e.target.value)}
+                                            >
+                                                <MenuItem value="">{localization.tts_system_default[lang]}</MenuItem>
+                                                {outputDevices.map((dev) => (
+                                                    <MenuItem key={dev.name} value={dev.name} sx={{ fontSize: "0.78rem" }}>
+                                                        {dev.is_virtual ? `[${localization.tts_virtual_tag[lang]}] ` : ""}
+                                                        {dev.name}
+                                                        {dev.default ? ` (${localization.default[lang]})` : ""}
+                                                    </MenuItem>
+                                                ))}
+                                            </Select>
+                                            <Button
+                                                size="small"
+                                                variant="outlined"
+                                                onClick={() => requestTtsAction("refresh_devices")}
+                                                sx={{ color: "var(--text-primary)", borderColor: "var(--border-glass-strong)", fontSize: "0.72rem", borderRadius: "10px", textTransform: "none", minWidth: 0, px: 1.5 }}
+                                            >
+                                                {localization.tts_refresh_devices[lang]}
+                                            </Button>
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                                        <div className="flex flex-col gap-1.5">
+                                            <div className="flex items-center justify-between text-xs">
+                                                <span className="apple-text-secondary">{localization.tts_rate_label[lang]}</span>
+                                                <span className="font-mono apple-text-primary">
+                                                    {(state.config.tts_rate ?? 0) >= 0 ? `+${state.config.tts_rate ?? 0}%` : `${state.config.tts_rate ?? 0}%`}
+                                                </span>
+                                            </div>
+                                            <input
+                                                type="range"
+                                                min={-50}
+                                                max={50}
+                                                step={5}
+                                                value={state.config.tts_rate ?? 0}
+                                                onChange={(e) => setConfig("tts_rate", parseInt(e.target.value, 10))}
+                                                className="apple-slider"
+                                            />
+                                        </div>
+
+                                        <div className="flex flex-col gap-1.5">
+                                            <div className="flex items-center justify-between text-xs">
+                                                <span className="apple-text-secondary">{localization.tts_volume_label[lang]}</span>
+                                                <span className="font-mono apple-text-primary">{state.config.tts_volume ?? 100}%</span>
+                                            </div>
+                                            <input
+                                                type="range"
+                                                min={0}
+                                                max={150}
+                                                step={5}
+                                                value={state.config.tts_volume ?? 100}
+                                                onChange={(e) => setConfig("tts_volume", parseInt(e.target.value, 10))}
+                                                className="apple-slider"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    {/* Built-in Mic Passthrough Mixer (No VoiceMeeter) */}
+                                    <div className="p-3.5 liquid-glass-well rounded-xl flex flex-col gap-3">
+                                        <div>
+                                            <p className="text-xs font-medium apple-text-primary">{localization.tts_passthrough_title[lang]}</p>
+                                            <p className="text-[11px] apple-text-tertiary mt-0.5 leading-relaxed">{localization.tts_passthrough_desc[lang]}</p>
+                                        </div>
+                                        <Select
+                                            size="small"
+                                            fullWidth
+                                            sx={{ fontSize: "0.78rem" }}
+                                            value={state.config.tts_passthrough_mode ?? 0}
+                                            onChange={(e) => setConfig("tts_passthrough_mode", Number(e.target.value))}
+                                        >
+                                            <MenuItem value={0} sx={{ fontSize: "0.78rem" }}>{localization.tts_passthrough_off[lang]}</MenuItem>
+                                            <MenuItem value={1} sx={{ fontSize: "0.78rem" }}>{localization.tts_passthrough_duck[lang]}</MenuItem>
+                                            <MenuItem value={2} sx={{ fontSize: "0.78rem" }}>{localization.tts_passthrough_mix[lang]}</MenuItem>
+                                        </Select>
+                                        {(state.config.tts_passthrough_mode ?? 0) > 0 && (
+                                            <div className="flex items-center justify-between gap-3 pt-0.5">
+                                                <span className="text-xs apple-text-secondary">{localization.tts_passthrough_volume[lang]}</span>
+                                                <div className="flex items-center gap-2 w-48">
+                                                    <input
+                                                        type="range"
+                                                        min={0}
+                                                        max={150}
+                                                        step={5}
+                                                        value={state.config.tts_passthrough_volume ?? 100}
+                                                        onChange={(e) => setConfig("tts_passthrough_volume", parseInt(e.target.value, 10))}
+                                                        className="apple-slider flex-1"
+                                                    />
+                                                    <span className="text-xs font-mono apple-text-primary w-10 text-right">
+                                                        {state.config.tts_passthrough_volume ?? 100}%
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* VRChat OSC Auto-Open Mic (/input/Voice) */}
+                                    <div className="p-3.5 liquid-glass-well rounded-xl flex flex-col gap-3">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div>
+                                                <p className="text-xs font-medium apple-text-primary">{localization.tts_auto_open_mic_title[lang]}</p>
+                                                <p className="text-[11px] apple-text-tertiary mt-0.5 leading-relaxed">{localization.tts_auto_open_mic_desc[lang]}</p>
+                                            </div>
+                                            <AppleSwitch
+                                                checked={!!state.config.tts_auto_open_mic}
+                                                onChange={(val) => setConfig("tts_auto_open_mic", val)}
+                                            />
+                                        </div>
+                                        {state.config.tts_auto_open_mic && (
+                                            <Select
+                                                size="small"
+                                                fullWidth
+                                                sx={{ fontSize: "0.78rem" }}
+                                                value={state.config.tts_osc_voice_mode || "toggle"}
+                                                onChange={(e) => setConfig("tts_osc_voice_mode", e.target.value)}
+                                            >
+                                                <MenuItem value="toggle" sx={{ fontSize: "0.78rem" }}>{localization.tts_osc_mode_toggle[lang]}</MenuItem>
+                                                <MenuItem value="hold" sx={{ fontSize: "0.78rem" }}>{localization.tts_osc_mode_hold[lang]}</MenuItem>
+                                            </Select>
+                                        )}
+                                    </div>
+
+                                    {/* Local Monitor Sub-Box */}
+                                    <div className="p-3.5 liquid-glass-well rounded-xl flex flex-col gap-3">
+                                        <div className="flex items-center justify-between gap-3">
+                                            <div>
+                                                <p className="text-xs font-medium apple-text-primary">{localization.tts_monitor_label[lang]}</p>
+                                                <p className="text-[11px] apple-text-tertiary mt-0.5">{localization.tts_monitor_desc[lang]}</p>
+                                            </div>
+                                            <AppleSwitch
+                                                checked={!!state.config.tts_monitor_enabled}
+                                                onChange={(val) => setConfig("tts_monitor_enabled", val)}
+                                            />
+                                        </div>
+
+                                        {state.config.tts_monitor_enabled && (
+                                            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                                <Select
+                                                    size="small"
+                                                    sx={{ minWidth: 200, maxWidth: 260, fontSize: "0.78rem" }}
+                                                    value={state.config.tts_monitor_device || ""}
+                                                    onChange={(e) => setConfig("tts_monitor_device", e.target.value)}
+                                                >
+                                                    <MenuItem value="">{localization.tts_system_default[lang]}</MenuItem>
+                                                    {outputDevices.map((dev) => (
+                                                        <MenuItem key={dev.name} value={dev.name} sx={{ fontSize: "0.78rem" }}>
+                                                            {dev.name}
+                                                            {dev.default ? ` (${localization.default[lang]})` : ""}
+                                                        </MenuItem>
+                                                    ))}
+                                                </Select>
+                                                <div className="flex items-center gap-2 w-40">
+                                                    <input
+                                                        type="range"
+                                                        min={0}
+                                                        max={150}
+                                                        step={5}
+                                                        value={state.config.tts_monitor_volume ?? 65}
+                                                        onChange={(e) => setConfig("tts_monitor_volume", parseInt(e.target.value, 10))}
+                                                        className="apple-slider flex-1"
+                                                    />
+                                                    <span className="text-xs font-mono apple-text-primary w-10 text-right">
+                                                        {state.config.tts_monitor_volume ?? 65}%
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                                        <Button
+                                            size="small"
+                                            variant="contained"
+                                            disabled={ttsTesting}
+                                            onClick={handleTestTts}
+                                            startIcon={<VolumeUpIcon sx={{ fontSize: 15 }} />}
+                                            className="!bg-[var(--accent-blue)] !text-white !font-semibold !rounded-lg !text-xs !px-3.5"
+                                        >
+                                            {ttsTesting ? "..." : localization.tts_test_btn[lang]}
+                                        </Button>
+                                        <Button
+                                            size="small"
+                                            variant="outlined"
+                                            onClick={() => requestTtsAction("stop")}
+                                            startIcon={<StopIcon sx={{ fontSize: 15 }} />}
+                                            sx={{ color: "var(--text-primary)", borderColor: "var(--border-glass-strong)", fontSize: "0.75rem", borderRadius: "8px", textTransform: "none" }}
+                                        >
+                                            {localization.tts_stop_btn[lang]}
+                                        </Button>
+                                        {ttsStatusMsg && (
+                                            <span className="text-[11px] apple-text-secondary ml-1">{ttsStatusMsg}</span>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     )}
 
@@ -864,6 +1473,9 @@ export default function SettingsPage({ closeCallback, state, onUpdateFound }: Se
                             </div>
                         </div>
                     )}
+
+                    {/* Page 5: Global Hotkeys & Push-to-Talk */}
+                    {page === 5 && <HotkeySettings state={state} />}
                 </div>
             </div>
         </div>

@@ -60,6 +60,9 @@ public class Program
         messageHandler.RegisterHandler("fetch_models", new FetchModels());
         messageHandler.RegisterHandler("test_proxy", new TestProxy());
         messageHandler.RegisterHandler("overlay_action", new OverlayAction(manager));
+        messageHandler.RegisterHandler("apply_preset", new ApplyPreset(manager));
+        messageHandler.RegisterHandler("tts_action", new TtsAction(manager));
+        messageHandler.RegisterHandler("hotkey_state", new HotkeyState(manager));
 
         if (noUI)
         {

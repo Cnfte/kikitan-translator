@@ -117,7 +117,10 @@ public abstract class HttpTranslatorBase : ITranslator
 
     protected static string BuildPrompt(string source, string target)
     {
-        var prompt = Constants.TRANSLATION_PROMPT.Replace("LANG_SRC", source).Replace("LANG_TARGET", target);
+        var effectiveSource = string.IsNullOrWhiteSpace(source) || source.Equals("auto", StringComparison.OrdinalIgnoreCase)
+            ? "the auto-detected source language"
+            : source;
+        var prompt = Constants.TRANSLATION_PROMPT.Replace("LANG_SRC", effectiveSource).Replace("LANG_TARGET", target);
 
         var glossary = AppConfig.ConfigObject.CustomGlossary;
         if (glossary is { Count: > 0 })

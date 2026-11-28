@@ -85,13 +85,23 @@ public sealed class DependencyRowViewModel : INotifyPropertyChanged
         IsInstalled = Model.IsInstalled;
         if (Model.IsInstalled)
         {
-            StatusText = $"已安装 v{Model.InstalledVersion}";
+            StatusText = string.IsNullOrWhiteSpace(Model.InstalledVersion) ? "已安装" : $"已安装 v{Model.InstalledVersion}";
             IconBg = new SolidColorBrush(Color.FromArgb(0x22, 0x22, 0xC5, 0x5E));
             IconBrush = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
             IconGeometry = CheckGeo;
             PillBg = new SolidColorBrush(Color.FromArgb(0x1C, 0x22, 0xC5, 0x5E));
             PillBorder = new SolidColorBrush(Color.FromArgb(0x48, 0x22, 0xC5, 0x5E));
             PillForeground = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+        }
+        else if (!Model.Required)
+        {
+            StatusText = "可选 · 声传";
+            IconBg = new SolidColorBrush(Color.FromArgb(0x22, 0x0A, 0x84, 0xFF));
+            IconBrush = new SolidColorBrush(Color.FromRgb(0x60, 0xA5, 0xFA));
+            IconGeometry = DownloadGeo;
+            PillBg = new SolidColorBrush(Color.FromArgb(0x1C, 0x0A, 0x84, 0xFF));
+            PillBorder = new SolidColorBrush(Color.FromArgb(0x48, 0x0A, 0x84, 0xFF));
+            PillForeground = new SolidColorBrush(Color.FromRgb(0x60, 0xA5, 0xFA));
         }
         else
         {
@@ -393,7 +403,7 @@ public partial class MainWindow : Window
 
     private async Task InstallAllMissingDependenciesAsync()
     {
-        var missing = _depRows.Where(r => !r.IsInstalled).ToList();
+        var missing = _depRows.Where(r => !r.IsInstalled && r.Model.Required).ToList();
         if (missing.Count == 0) return;
 
         SetBusy(true);

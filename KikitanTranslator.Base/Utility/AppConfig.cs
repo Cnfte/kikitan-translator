@@ -11,6 +11,32 @@ public class GlossaryEntry
     [JsonProperty("target")] public string Target { get; set; } = string.Empty;
 }
 
+public class LanguagePreset
+{
+    [JsonProperty("id")] public string Id { get; set; } = string.Empty;
+    [JsonProperty("name")] public string Name { get; set; } = string.Empty;
+    [JsonProperty("source_language")] public string SourceLanguage { get; set; } = "zh";
+    [JsonProperty("target_language")] public string TargetLanguage { get; set; } = "en";
+    [JsonProperty("desktop_auto_detect")] public bool DesktopAutoDetect { get; set; }
+    [JsonProperty("tts_voice")] public string TtsVoice { get; set; } = "auto";
+}
+
+public class HotkeyBindings
+{
+    [JsonProperty("ptt_enabled")] public bool PttEnabled { get; set; }
+    [JsonProperty("ptt_key")] public string PttKey { get; set; } = "V";
+    [JsonProperty("ptt_release_delay_ms")] public int PttReleaseDelayMs { get; set; } = 350;
+    [JsonProperty("toggle_listening")] public string ToggleListening { get; set; } = "";
+    [JsonProperty("toggle_desktop_translation")] public string ToggleDesktopTranslation { get; set; } = "";
+    [JsonProperty("clear_overlay")] public string ClearOverlay { get; set; } = "";
+    [JsonProperty("cycle_preset")] public string CyclePreset { get; set; } = "";
+    [JsonProperty("quick_phrase_1")] public string QuickPhrase1 { get; set; } = "";
+    [JsonProperty("quick_phrase_2")] public string QuickPhrase2 { get; set; } = "";
+    [JsonProperty("quick_phrase_3")] public string QuickPhrase3 { get; set; } = "";
+    [JsonProperty("quick_phrase_4")] public string QuickPhrase4 { get; set; } = "";
+    [JsonProperty("quick_phrase_5")] public string QuickPhrase5 { get; set; } = "";
+}
+
 public class ConfigObject : INotifyPropertyChanged
 {
     [JsonProperty("quickstart_viewed")] private bool _quickstartViewed;
@@ -854,6 +880,302 @@ public class ConfigObject : INotifyPropertyChanged
     {
         get => _customGlossary ??= [];
         set { _customGlossary = value ?? []; OnPropertyChanged(); }
+    }
+
+    // --- Feature #2: Language / Room Presets ---
+    [JsonProperty("language_presets")] private List<LanguagePreset> _languagePresets =
+    [
+        new LanguagePreset { Id = "en-room", Name = "英语房", SourceLanguage = "zh", TargetLanguage = "en", DesktopAutoDetect = false, TtsVoice = "auto" },
+        new LanguagePreset { Id = "jp-room", Name = "日语房", SourceLanguage = "zh", TargetLanguage = "ja", DesktopAutoDetect = false, TtsVoice = "auto" },
+        new LanguagePreset { Id = "kr-room", Name = "韩语房", SourceLanguage = "zh", TargetLanguage = "ko", DesktopAutoDetect = false, TtsVoice = "auto" },
+        new LanguagePreset { Id = "multi-room", Name = "多语混聊", SourceLanguage = "zh", TargetLanguage = "en", DesktopAutoDetect = true, TtsVoice = "auto" }
+    ];
+
+    [JsonIgnore]
+    public List<LanguagePreset> LanguagePresets
+    {
+        get => _languagePresets ??= [];
+        set { _languagePresets = value ?? []; OnPropertyChanged(); }
+    }
+
+    [JsonProperty("active_preset_id")] private string _activePresetId = "";
+
+    [JsonIgnore]
+    public string ActivePresetId
+    {
+        get => _activePresetId ?? "";
+        set
+        {
+            var next = value ?? "";
+            if (_activePresetId != next) { _activePresetId = next; OnPropertyChanged(); }
+        }
+    }
+
+    // --- Feature #4: Global Hotkeys & Push-to-Talk ---
+    [JsonProperty("hotkeys")] private HotkeyBindings _hotkeys = new();
+
+    [JsonIgnore]
+    public HotkeyBindings Hotkeys
+    {
+        get => _hotkeys ??= new HotkeyBindings();
+        set { _hotkeys = value ?? new HotkeyBindings(); OnPropertyChanged(); }
+    }
+
+    // --- Feature #5: Foreign Language TTS -> Virtual Mic & Local Monitor ---
+    [JsonProperty("tts_enabled")] private bool _ttsEnabled;
+
+    [JsonIgnore]
+    public bool TtsEnabled
+    {
+        get => _ttsEnabled;
+        set { if (_ttsEnabled != value) { _ttsEnabled = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_provider")] private string _ttsProvider = "edge";
+
+    [JsonIgnore]
+    public string TtsProvider
+    {
+        get => string.IsNullOrWhiteSpace(_ttsProvider) ? "edge" : _ttsProvider;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "edge" : value; if (_ttsProvider != next) { _ttsProvider = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_voice")] private string _ttsVoice = "auto";
+
+    [JsonIgnore]
+    public string TtsVoice
+    {
+        get => string.IsNullOrWhiteSpace(_ttsVoice) ? "auto" : _ttsVoice;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "auto" : value; if (_ttsVoice != next) { _ttsVoice = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_rate")] private int _ttsRate;
+
+    [JsonIgnore]
+    public int TtsRate
+    {
+        get => Math.Clamp(_ttsRate, -50, 50);
+        set { int clamped = Math.Clamp(value, -50, 50); if (_ttsRate != clamped) { _ttsRate = clamped; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_volume")] private int _ttsVolume = 100;
+
+    [JsonIgnore]
+    public int TtsVolume
+    {
+        get => Math.Clamp(_ttsVolume, 0, 150);
+        set { int clamped = Math.Clamp(value, 0, 150); if (_ttsVolume != clamped) { _ttsVolume = clamped; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_output_device")] private string _ttsOutputDevice = "";
+
+    [JsonIgnore]
+    public string TtsOutputDevice
+    {
+        get => _ttsOutputDevice ?? "";
+        set { var next = value ?? ""; if (_ttsOutputDevice != next) { _ttsOutputDevice = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_monitor_enabled")] private bool _ttsMonitorEnabled;
+
+    [JsonIgnore]
+    public bool TtsMonitorEnabled
+    {
+        get => _ttsMonitorEnabled;
+        set { if (_ttsMonitorEnabled != value) { _ttsMonitorEnabled = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_monitor_device")] private string _ttsMonitorDevice = "";
+
+    [JsonIgnore]
+    public string TtsMonitorDevice
+    {
+        get => _ttsMonitorDevice ?? "";
+        set { var next = value ?? ""; if (_ttsMonitorDevice != next) { _ttsMonitorDevice = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_monitor_volume")] private int _ttsMonitorVolume = 65;
+
+    [JsonIgnore]
+    public int TtsMonitorVolume
+    {
+        get => Math.Clamp(_ttsMonitorVolume, 0, 150);
+        set { int clamped = Math.Clamp(value, 0, 150); if (_ttsMonitorVolume != clamped) { _ttsMonitorVolume = clamped; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_openai_model")] private string _ttsOpenAiModel = "tts-1";
+
+    [JsonIgnore]
+    public string TtsOpenAiModel
+    {
+        get => string.IsNullOrWhiteSpace(_ttsOpenAiModel) ? "tts-1" : _ttsOpenAiModel;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "tts-1" : value; if (_ttsOpenAiModel != next) { _ttsOpenAiModel = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_openai_voice")] private string _ttsOpenAiVoice = "nova";
+
+    [JsonIgnore]
+    public string TtsOpenAiVoice
+    {
+        get => string.IsNullOrWhiteSpace(_ttsOpenAiVoice) ? "nova" : _ttsOpenAiVoice;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "nova" : value; if (_ttsOpenAiVoice != next) { _ttsOpenAiVoice = next; OnPropertyChanged(); } }
+    }
+
+    /// <summary>0=Off, 1=Passthrough physical mic &amp; mute during TTS, 2=Always mix physical mic with TTS</summary>
+    [JsonProperty("tts_passthrough_mode")] private int _ttsPassthroughMode;
+
+    [JsonIgnore]
+    public int TtsPassthroughMode
+    {
+        get => Math.Clamp(_ttsPassthroughMode, 0, 2);
+        set { int clamped = Math.Clamp(value, 0, 2); if (_ttsPassthroughMode != clamped) { _ttsPassthroughMode = clamped; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_passthrough_volume")] private int _ttsPassthroughVolume = 100;
+
+    [JsonIgnore]
+    public int TtsPassthroughVolume
+    {
+        get => Math.Clamp(_ttsPassthroughVolume, 0, 150);
+        set { int clamped = Math.Clamp(value, 0, 150); if (_ttsPassthroughVolume != clamped) { _ttsPassthroughVolume = clamped; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("tts_auto_open_mic")] private bool _ttsAutoOpenMic;
+
+    [JsonIgnore]
+    public bool TtsAutoOpenMic
+    {
+        get => _ttsAutoOpenMic;
+        set { if (_ttsAutoOpenMic != value) { _ttsAutoOpenMic = value; OnPropertyChanged(); } }
+    }
+
+    /// <summary>"toggle" (VRChat default click-to-toggle mic) or "hold" (VRChat push-to-talk mode)</summary>
+    [JsonProperty("tts_osc_voice_mode")] private string _ttsOscVoiceMode = "toggle";
+
+    [JsonIgnore]
+    public string TtsOscVoiceMode
+    {
+        get => string.IsNullOrWhiteSpace(_ttsOscVoiceMode) ? "toggle" : _ttsOscVoiceMode;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "toggle" : value; if (_ttsOscVoiceMode != next) { _ttsOscVoiceMode = next; OnPropertyChanged(); } }
+    }
+
+    // --- Feature #8: Chatbox Auto-Split for Long Messages ---
+    [JsonProperty("chatbox_auto_split")] private bool _chatboxAutoSplit = true;
+
+    [JsonIgnore]
+    public bool ChatboxAutoSplit
+    {
+        get => _chatboxAutoSplit;
+        set { if (_chatboxAutoSplit != value) { _chatboxAutoSplit = value; OnPropertyChanged(); } }
+    }
+
+    // --- Feature #10: Desktop Audio Multilingual Auto-Detect ---
+    [JsonProperty("desktop_auto_detect")] private bool _desktopAutoDetect;
+
+    [JsonIgnore]
+    public bool DesktopAutoDetect
+    {
+        get => _desktopAutoDetect;
+        set { if (_desktopAutoDetect != value) { _desktopAutoDetect = value; OnPropertyChanged(); } }
+    }
+
+    // --- Additional Speech Recognition (STT) Providers ---
+    [JsonProperty("groq_stt_model")] private string _groqSttModel = "whisper-large-v3-turbo";
+
+    [JsonIgnore]
+    public string GroqSttModel
+    {
+        get => string.IsNullOrWhiteSpace(_groqSttModel) ? "whisper-large-v3-turbo" : _groqSttModel;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "whisper-large-v3-turbo" : value; if (_groqSttModel != next) { _groqSttModel = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("openai_stt_model")] private string _openaiSttModel = "gpt-4o-mini-transcribe";
+
+    [JsonIgnore]
+    public string OpenaiSttModel
+    {
+        get => string.IsNullOrWhiteSpace(_openaiSttModel) ? "gpt-4o-mini-transcribe" : _openaiSttModel;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "gpt-4o-mini-transcribe" : value; if (_openaiSttModel != next) { _openaiSttModel = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("siliconflow_api_key")] private string _siliconflowApiKey = "";
+
+    [JsonIgnore]
+    public string SiliconflowApiKey
+    {
+        get => _siliconflowApiKey ?? "";
+        set { var next = value ?? ""; if (_siliconflowApiKey != next) { _siliconflowApiKey = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("siliconflow_base_url")] private string _siliconflowBaseUrl = "https://api.siliconflow.cn/v1";
+
+    [JsonIgnore]
+    public string SiliconflowBaseUrl
+    {
+        get => string.IsNullOrWhiteSpace(_siliconflowBaseUrl) ? "https://api.siliconflow.cn/v1" : _siliconflowBaseUrl;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "https://api.siliconflow.cn/v1" : value; if (_siliconflowBaseUrl != next) { _siliconflowBaseUrl = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("siliconflow_stt_model")] private string _siliconflowSttModel = "FunAudioLLM/SenseVoiceSmall";
+
+    [JsonIgnore]
+    public string SiliconflowSttModel
+    {
+        get => string.IsNullOrWhiteSpace(_siliconflowSttModel) ? "FunAudioLLM/SenseVoiceSmall" : _siliconflowSttModel;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "FunAudioLLM/SenseVoiceSmall" : value; if (_siliconflowSttModel != next) { _siliconflowSttModel = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("glm_stt_model")] private string _glmSttModel = "glm-asr";
+
+    [JsonIgnore]
+    public string GlmSttModel
+    {
+        get => string.IsNullOrWhiteSpace(_glmSttModel) ? "glm-asr" : _glmSttModel;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "glm-asr" : value; if (_glmSttModel != next) { _glmSttModel = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("custom_stt_base_url")] private string _customSttBaseUrl = "http://127.0.0.1:8000/v1";
+
+    [JsonIgnore]
+    public string CustomSttBaseUrl
+    {
+        get => _customSttBaseUrl ?? "";
+        set { var next = value ?? ""; if (_customSttBaseUrl != next) { _customSttBaseUrl = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("custom_stt_api_key")] private string _customSttApiKey = "";
+
+    [JsonIgnore]
+    public string CustomSttApiKey
+    {
+        get => _customSttApiKey ?? "";
+        set { var next = value ?? ""; if (_customSttApiKey != next) { _customSttApiKey = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("custom_stt_model")] private string _customSttModel = "whisper-1";
+
+    [JsonIgnore]
+    public string CustomSttModel
+    {
+        get => string.IsNullOrWhiteSpace(_customSttModel) ? "whisper-1" : _customSttModel;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "whisper-1" : value; if (_customSttModel != next) { _customSttModel = next; OnPropertyChanged(); } }
+    }
+
+    /// <summary>
+    /// Atomically applies a room/language preset and fires a single PropertyChanged notification
+    /// so the audio/translation pipelines only restart once.
+    /// </summary>
+    public void ApplyPreset(LanguagePreset preset)
+    {
+        _sourceLanguage = string.IsNullOrWhiteSpace(preset.SourceLanguage) ? _sourceLanguage : preset.SourceLanguage;
+        _targetLanguage = string.IsNullOrWhiteSpace(preset.TargetLanguage) ? _targetLanguage : preset.TargetLanguage;
+        _desktopAutoDetect = preset.DesktopAutoDetect;
+        if (!string.IsNullOrWhiteSpace(preset.TtsVoice))
+        {
+            _ttsVoice = preset.TtsVoice;
+        }
+        _activePresetId = preset.Id ?? "";
+        OnPropertyChanged(nameof(ActivePresetId));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

@@ -71,7 +71,9 @@ public class Gemini(ICapture capture) : IRecognizer
                         responseModalities = (string[])["TEXT"],
                         translationConfig = new
                         {
-                            targetLanguageCode = language == AppConfig.ConfigObject.SourceLanguage ? AppConfig.ConfigObject.TargetLanguage : AppConfig.ConfigObject.SourceLanguage,
+                            targetLanguageCode = language.Equals("auto", StringComparison.OrdinalIgnoreCase)
+                                ? AppConfig.ConfigObject.SourceLanguage
+                                : (language == AppConfig.ConfigObject.SourceLanguage ? AppConfig.ConfigObject.TargetLanguage : AppConfig.ConfigObject.SourceLanguage),
                             echoTargetLanguage = false
                         }
                     }

@@ -24,7 +24,7 @@ export function init() {
             microphoneChangedCallback?.();
 
             return;
-        } else if (response.method == "fetch_models" || response.method == "test_proxy" || response.method == "check_update") {
+        } else if (response.method == "fetch_models" || response.method == "test_proxy" || response.method == "check_update" || response.method == "tts_action") {
             const requestResponse = JSON.parse(response.data);
             const requestCallback = requestCallbacks.get(requestResponse.id);
             requestCallbacks.delete(requestResponse.id);
@@ -152,6 +152,32 @@ export function manualTranslate(data: string) {
     window.external.sendMessage(JSON.stringify({
         method: "manual_translate",
         data
+    }));
+}
+
+export type ttsActionResponse = {
+    id: string;
+    ok: boolean;
+    error?: string | null;
+}
+
+export function requestTtsAction(action: "test" | "stop" | "refresh_devices", callback?: (response: ttsActionResponse) => void) {
+    sendRequest("tts_action", { action }, (data: any) => callback?.(data));
+}
+
+export function applyPreset(presetId: string) {
+    // @ts-ignore
+    window.external.sendMessage(JSON.stringify({
+        method: "apply_preset",
+        data: presetId
+    }));
+}
+
+export function setHotkeyRecording(recording: boolean) {
+    // @ts-ignore
+    window.external.sendMessage(JSON.stringify({
+        method: "hotkey_state",
+        data: recording ? "recording" : "idle"
     }));
 }
 

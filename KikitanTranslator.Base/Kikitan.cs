@@ -200,9 +200,13 @@ public class Kikitan : IDisposable
                 Log.Debug($"[KKTN] Processing delayed output: desktop={_isLoopback}, remaining={_queue.Count}, sourceChars={texts[0].Length}, translationChars={texts[1].Length}");
             
                 foreach (var output in _outputs.Where(v => v.IsDelayed())) output.Send(texts[0], texts[1], true);
-                Log.Verbose($"[KKTN] Waiting {texts[1].Length * AppConfig.ConfigObject.ChatboxWaitPerCharMs}ms...");
 
-                textDelayTime = texts[1].Length * AppConfig.ConfigObject.ChatboxWaitPerCharMs;
+                int baseDelay = texts[1].Length * AppConfig.ConfigObject.ChatboxWaitPerCharMs;
+                int splitDelay = !_isLoopback && AppConfig.ConfigObject.SendToChatbox
+                    ? Chatbox.EstimateDispatchDurationMs(texts[0], texts[1])
+                    : baseDelay;
+                textDelayTime = Math.Max(baseDelay, splitDelay);
+                Log.Verbose($"[KKTN] Waiting {textDelayTime}ms...");
             }
             
             await Task.Delay(textDelayTime);

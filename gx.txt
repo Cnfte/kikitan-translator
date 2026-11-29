@@ -1,2 +1,2 @@
-VERSION=2.7.1
+VERSION=2.6.1
 RELEASES_URL=https://v4.gh-proxy.org/https://github.com/Cnfte/kikitan-translator/releases/download/v2.6.1/KikitanTranslator-Setup-v2.6.1.exe

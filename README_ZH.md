@@ -42,7 +42,7 @@
 使用過程中若遇到問題、有新功能建議或想交流設定經驗，歡迎透過以下方式聯絡修改版維護者：
 
 - **QQ**：`3893262114`
-- **Telegram**：[https://t.me/cnfte1](https://t.me/cnfte1)
+- **Telegram**：[@cnfte2323](https://t.me/cnfte2323)
 - **GitHub Issues**：[https://github.com/Cnfte/kikitan-translator/issues](https://github.com/Cnfte/kikitan-translator/issues)
 
 喜歡本專案的話，別忘了點一下右上角的 **Star**！

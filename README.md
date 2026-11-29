@@ -43,7 +43,7 @@
 使用过程中遇到问题、有新功能建议或交流配置经验，欢迎通过以下方式联系修改版维护者：
 
 - **QQ**：`3893262114`
-- **Telegram**：[https://t.me/cnfte1](https://t.me/cnfte1)
+- **Telegram**：[@cnfte2323](https://t.me/cnfte2323)
 - **GitHub Issues**：[https://github.com/Cnfte/kikitan-translator/issues](https://github.com/Cnfte/kikitan-translator/issues)
 
 喜欢本项目的话，别忘了点一下右上角的 **Star**！

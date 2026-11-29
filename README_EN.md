@@ -42,7 +42,7 @@
 Have questions, bug reports, or feature suggestions for this modified build? Feel free to reach out:
 
 - **QQ**: `3893262114`
-- **Telegram**: [https://t.me/cnfte1](https://t.me/cnfte1)
+- **Telegram**: [@cnfte2323](https://t.me/cnfte2323)
 - **GitHub Issues**: [https://github.com/Cnfte/kikitan-translator/issues](https://github.com/Cnfte/kikitan-translator/issues)
 
 Don't forget to give this repository a **Star** if you enjoy using it!

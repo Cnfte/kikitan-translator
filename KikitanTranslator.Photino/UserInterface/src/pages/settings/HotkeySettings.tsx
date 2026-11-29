@@ -244,6 +244,58 @@ export default function HotkeySettings({ state }: { state: app_state }) {
 
     return (
         <div className="flex flex-col gap-5 max-w-2xl">
+            {/* VR Headset Hands-Free Controls (Double-Tap Mute + Voice Commands + Chime) */}
+            <div className="liquid-glass-regular rounded-2xl p-4 md:p-5 flex flex-col gap-4">
+                <p className="text-xs font-semibold apple-text-primary">
+                    {localization.vr_handsfree_title[lang]}
+                </p>
+
+                <div className="flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium apple-text-primary">
+                            {localization.vr_mute_double_tap[lang]}
+                        </p>
+                        <p className="text-[11px] apple-text-secondary mt-0.5 leading-relaxed">
+                            {localization.vr_mute_double_tap_desc[lang]}
+                        </p>
+                    </div>
+                    <AppleSwitch
+                        checked={state.config.vr_mute_double_tap_toggle ?? true}
+                        onChange={(val) => setConfig("vr_mute_double_tap_toggle", val)}
+                    />
+                </div>
+
+                <div className="border-t apple-divider pt-3.5 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium apple-text-primary">
+                            {localization.vr_voice_commands[lang]}
+                        </p>
+                        <p className="text-[11px] apple-text-secondary mt-0.5 leading-relaxed">
+                            {localization.vr_voice_commands_desc[lang]}
+                        </p>
+                    </div>
+                    <AppleSwitch
+                        checked={state.config.vr_voice_commands_enabled ?? true}
+                        onChange={(val) => setConfig("vr_voice_commands_enabled", val)}
+                    />
+                </div>
+
+                <div className="border-t apple-divider pt-3.5 flex items-center justify-between gap-4">
+                    <div className="min-w-0">
+                        <p className="text-xs font-medium apple-text-primary">
+                            {localization.vr_feedback_chime[lang]}
+                        </p>
+                        <p className="text-[11px] apple-text-secondary mt-0.5 leading-relaxed">
+                            {localization.vr_feedback_chime_desc[lang]}
+                        </p>
+                    </div>
+                    <AppleSwitch
+                        checked={state.config.vr_feedback_chime_enabled ?? true}
+                        onChange={(val) => setConfig("vr_feedback_chime_enabled", val)}
+                    />
+                </div>
+            </div>
+
             {/* Push-to-Talk Card */}
             <div className="liquid-glass-regular rounded-2xl p-4 md:p-5 flex flex-col gap-4">
                 <div className="flex items-center justify-between gap-4">

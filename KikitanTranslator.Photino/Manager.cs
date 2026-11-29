@@ -78,6 +78,18 @@ public class Manager
 
     private Connector _connector;
 
+    public bool IsRunning => _running;
+
+    public void Shutdown()
+    {
+        try { Stop(); } catch { }
+        try { StopLeftoverOverlays(); } catch { }
+        try { _hotkeyService.Dispose(); } catch { }
+        try { _passthroughMixer.Dispose(); } catch { }
+        try { _ttsService.Dispose(); } catch { }
+        try { _chatbox.CancelPending(); } catch { }
+    }
+
     public DeviceInfo[] GetMicrophones() => _mic.GetCaptureDevices();
 
     /// <summary>
@@ -197,6 +209,52 @@ public class Manager
                 
                 SendUpdateToUI();
             };
+            oscWatcher.MuteDoubleTapped += () =>
+            {
+                if (!AppConfig.ConfigObject.VrMuteDoubleTapToggle) return;
+                Log.Information($"[OSC] VR Mute button double-tapped: running={_running}");
+                if (_running)
+                {
+                    Stop();
+                    SoundFeedback.PlayOff();
+                    SendNotification("VR 双击静音键：已暂停翻译（物理麦原声透传保持在线）", 0);
+                }
+                else
+                {
+                    Start();
+                    SoundFeedback.PlayOn();
+                    SendNotification("VR 双击静音键：已开启实时翻译", 3);
+                }
+            };
+            oscWatcher.AvatarToggleChanged += enable =>
+            {
+                if (enable && !_running) { Start(); SoundFeedback.PlayOn(); }
+                else if (!enable && _running) { Stop(); SoundFeedback.PlayOff(); }
+            };
+            oscWatcher.AvatarTtsChanged += enable =>
+            {
+                AppConfig.ConfigObject.TtsEnabled = enable;
+                if (!enable) StopTts();
+                if (enable) SoundFeedback.PlayOn(); else SoundFeedback.PlayOff();
+            };
+            oscWatcher.AvatarDesktopChanged += enable =>
+            {
+                if (AppConfig.ConfigObject.DesktopTranslation != enable)
+                {
+                    AppConfig.ConfigObject.DesktopTranslation = enable;
+                    RestartIfRunning();
+                    SoundFeedback.PlaySwitch();
+                }
+            };
+            oscWatcher.AvatarPresetChanged += idx =>
+            {
+                var presets = AppConfig.ConfigObject.LanguagePresets;
+                if (idx >= 0 && idx < presets.Count)
+                {
+                    ApplyPreset(presets[idx].Id);
+                    SoundFeedback.PlaySwitch();
+                }
+            };
             oscWatcher.Start();
         }
         catch (Exception ex)
@@ -274,7 +332,10 @@ public class Manager
 
         _running = true;
 
-        _microphoneKikitan = new Kikitan(rMic, _translator, new ErrorHandler(_connector), false);
+        _microphoneKikitan = new Kikitan(rMic, _translator, new ErrorHandler(_connector), false)
+        {
+            VoiceCommandInterceptor = TryHandleVoiceCommand
+        };
         _microphoneKikitan.AddOutput(new Custom((recognized, translated, final) =>
         {
             if (!_running) return;
@@ -649,6 +710,96 @@ public class Manager
     }
 
     public void SetHotkeyRecording(bool recording) => _hotkeyService.SetRecordingSuspended(recording);
+
+    public static string NormalizeVoiceCommand(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "";
+        return raw.Trim().TrimEnd('。', '！', '？', '.', '!', '?', '，', ',', '；', ';', '、', ' ').Trim();
+    }
+
+    /// <summary>
+    /// Intercepts short spoken VR control commands (e.g. "关闭翻译", "切换日语房", "关闭语音")
+    /// so VR users can control Kikitan hands-free without leaking commands into VRChat Chatbox/TTS.
+    /// </summary>
+    public bool TryHandleVoiceCommand(string rawText)
+    {
+        string cmd = NormalizeVoiceCommand(rawText);
+        if (string.IsNullOrEmpty(cmd) || cmd.Length > 24) return false;
+
+        string lower = cmd.ToLowerInvariant();
+
+        if (lower is "关闭翻译" or "暂停翻译" or "停止翻译" or "翻译关闭" or "闭麦翻译" or "stop translate" or "stop translation" or "pause translate" or "pause translation")
+        {
+            _ = Task.Run(() =>
+            {
+                Stop();
+                SoundFeedback.PlayOff();
+                SendNotification("VR 语音口令：已暂停翻译（物理麦原声透传保持在线）", 0);
+            });
+            return true;
+        }
+
+        if (lower is "关闭语音" or "关闭声传" or "静音语音" or "关闭tts" or "tts off" or "mute tts")
+        {
+            AppConfig.ConfigObject.TtsEnabled = false;
+            StopTts();
+            SoundFeedback.PlayOff();
+            SendNotification("VR 语音口令：已关闭外语 TTS 声传", 0);
+            return true;
+        }
+
+        if (lower is "开启语音" or "打开语音" or "开启声传" or "打开声传" or "开启tts" or "tts on" or "unmute tts")
+        {
+            AppConfig.ConfigObject.TtsEnabled = true;
+            SoundFeedback.PlayOn();
+            SendNotification("VR 语音口令：已开启外语 TTS 声传", 3);
+            return true;
+        }
+
+        if (lower is "清空字幕" or "清除字幕" or "clear overlay" or "clear subtitles")
+        {
+            ClearOverlay();
+            SoundFeedback.PlaySwitch();
+            return true;
+        }
+
+        // Preset switching commands: "切换日语" / "切换日语房" / "切换到英语" / "switch to japanese"
+        string? targetPresetQuery = null;
+        string[] prefixes = ["切换到", "切到", "切换", "switch to ", "switch "];
+        foreach (var p in prefixes)
+        {
+            if (lower.StartsWith(p, StringComparison.Ordinal))
+            {
+                targetPresetQuery = lower[p.Length..].Trim();
+                break;
+            }
+        }
+
+        if (!string.IsNullOrEmpty(targetPresetQuery))
+        {
+            var presets = AppConfig.ConfigObject.LanguagePresets;
+            var matched = presets.FirstOrDefault(pr =>
+                pr.Name.Equals(targetPresetQuery, StringComparison.OrdinalIgnoreCase) ||
+                pr.Name.Replace("房", "").Equals(targetPresetQuery, StringComparison.OrdinalIgnoreCase) ||
+                (targetPresetQuery is "英语" or "英文" or "english" && pr.TargetLanguage == "en" && !pr.DesktopAutoDetect) ||
+                (targetPresetQuery is "日语" or "日文" or "japanese" && pr.TargetLanguage == "ja") ||
+                (targetPresetQuery is "韩语" or "韩文" or "korean" && pr.TargetLanguage == "ko") ||
+                (targetPresetQuery is "多语" or "多语混聊" or "自动" or "multi" && pr.DesktopAutoDetect));
+
+            if (matched != null)
+            {
+                var id = matched.Id;
+                _ = Task.Run(() =>
+                {
+                    ApplyPreset(id);
+                    SoundFeedback.PlaySwitch();
+                });
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public void SendNotification(string msg, int level = 0)
     {

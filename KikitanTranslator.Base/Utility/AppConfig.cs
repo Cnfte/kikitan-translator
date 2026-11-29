@@ -1161,6 +1161,52 @@ public class ConfigObject : INotifyPropertyChanged
         set { var next = string.IsNullOrWhiteSpace(value) ? "whisper-1" : value; if (_customSttModel != next) { _customSttModel = next; OnPropertyChanged(); } }
     }
 
+    // --- Tray, Startup & VR Hands-Free Control ---
+    [JsonProperty("launch_on_startup")] private bool _launchOnStartup;
+
+    [JsonIgnore]
+    public bool LaunchOnStartup
+    {
+        get => _launchOnStartup;
+        set { if (_launchOnStartup != value) { _launchOnStartup = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("minimize_to_tray_on_close")] private bool _minimizeToTrayOnClose = true;
+
+    [JsonIgnore]
+    public bool MinimizeToTrayOnClose
+    {
+        get => _minimizeToTrayOnClose;
+        set { if (_minimizeToTrayOnClose != value) { _minimizeToTrayOnClose = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("vr_mute_double_tap_toggle")] private bool _vrMuteDoubleTapToggle = true;
+
+    [JsonIgnore]
+    public bool VrMuteDoubleTapToggle
+    {
+        get => _vrMuteDoubleTapToggle;
+        set { if (_vrMuteDoubleTapToggle != value) { _vrMuteDoubleTapToggle = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("vr_voice_commands_enabled")] private bool _vrVoiceCommandsEnabled = true;
+
+    [JsonIgnore]
+    public bool VrVoiceCommandsEnabled
+    {
+        get => _vrVoiceCommandsEnabled;
+        set { if (_vrVoiceCommandsEnabled != value) { _vrVoiceCommandsEnabled = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("vr_feedback_chime_enabled")] private bool _vrFeedbackChimeEnabled = true;
+
+    [JsonIgnore]
+    public bool VrFeedbackChimeEnabled
+    {
+        get => _vrFeedbackChimeEnabled;
+        set { if (_vrFeedbackChimeEnabled != value) { _vrFeedbackChimeEnabled = value; OnPropertyChanged(); } }
+    }
+
     /// <summary>
     /// Atomically applies a room/language preset and fires a single PropertyChanged notification
     /// so the audio/translation pipelines only restart once.

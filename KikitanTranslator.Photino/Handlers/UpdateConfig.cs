@@ -246,7 +246,17 @@ public class UpdateConfig(Manager manager) : IHandler
             case "tts_auto_open_mic":
             case "tts_osc_voice_mode":
             case "chatbox_auto_split":
+            case "minimize_to_tray_on_close":
+            case "vr_mute_double_tap_toggle":
+            case "vr_voice_commands_enabled":
+            case "vr_feedback_chime_enabled":
                 TryApplyField(d.Field, d.Value);
+                doNotRestart = true;
+
+                break;
+            case "launch_on_startup":
+                AppConfig.ConfigObject.LaunchOnStartup = Convert.ToBoolean(d.Value);
+                StartupManager.SyncAutoStart(AppConfig.ConfigObject.LaunchOnStartup);
                 doNotRestart = true;
 
                 break;

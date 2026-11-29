@@ -83,6 +83,11 @@ export type config = {
     custom_stt_base_url?: string;
     custom_stt_api_key?: string;
     custom_stt_model?: string;
+    launch_on_startup?: boolean;
+    minimize_to_tray_on_close?: boolean;
+    vr_mute_double_tap_toggle?: boolean;
+    vr_voice_commands_enabled?: boolean;
+    vr_feedback_chime_enabled?: boolean;
 }
 
 export type language_preset = {

@@ -21,6 +21,12 @@ public class Kikitan : IDisposable
     
     public event OnRecognizerStatus? OnRecognizerStatusChanged;
 
+    /// <summary>
+    /// Optional interceptor for final microphone utterances (e.g. VR voice commands).
+    /// Returning true consumes the utterance locally without translating or sending to VRChat/TTS.
+    /// </summary>
+    public Func<string, bool>? VoiceCommandInterceptor { get; set; }
+
     public Kikitan(IRecognizer recognizer, ITranslator translator, IErrorHandler errorHandler, bool loopback)
     {
         _recognizer = recognizer;
@@ -110,6 +116,15 @@ public class Kikitan : IDisposable
                 catch (Exception ex)
                 {
                     Log.Warning($"[KKTN] AI Semantic Correction skipped: {ex.Message}");
+                }
+            }
+
+            if (!_isLoopback && AppConfig.ConfigObject.VrVoiceCommandsEnabled && VoiceCommandInterceptor != null)
+            {
+                if (VoiceCommandInterceptor(textToProcess))
+                {
+                    Log.Information($"[KKTN] Utterance consumed by VR voice command: \"{textToProcess}\"");
+                    return;
                 }
             }
 

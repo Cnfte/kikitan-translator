@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using KikitanTranslator.Utility;
 using Newtonsoft.Json;
 using Photino.NET;
 using Serilog;
@@ -156,6 +157,19 @@ public class MessageHandler
             if (m.Method == "window_close")
             {
                 UiDebugLog.Write("ACTION", "window_close");
+                if (OperatingSystem.IsWindows() &&
+                    AppConfig.ConfigObject.MinimizeToTrayOnClose &&
+                    conn.WindowHandle != null)
+                {
+                    try
+                    {
+                        ShowWindow(conn.WindowHandle.WindowHandle, 0 /* SW_HIDE */);
+                        Log.Information("[WIN] Minimized to system tray on close");
+                        return null;
+                    }
+                    catch { }
+                }
+
                 conn.WindowClosing = true;
                 conn.WebViewReady = false;
                 var win = conn.WindowHandle;

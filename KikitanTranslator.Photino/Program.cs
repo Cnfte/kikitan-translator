@@ -36,10 +36,12 @@ public class Program
         string appUrl = $"{baseUrl}/index.html?t={DateTime.UtcNow.Ticks}";
 #endif
         bool noUI = Array.Exists(args, e => e.Trim().Contains("--no-ui"));
+        bool startMinimized = Array.Exists(args, e => e.Trim().Contains("--minimized"));
         
         Console.OutputEncoding = System.Text.Encoding.UTF8;
         Logger.Initialize();
         AppConfig.Load();
+        StartupManager.SyncAutoStart(AppConfig.ConfigObject.LaunchOnStartup);
         if (!noUI) UiDebugLog.Initialize();
 
         VelopackApp.Build().Run();
@@ -114,6 +116,53 @@ public class Program
             })
             .Load(appUrl);
         
+        TrayIconService? trayIcon = null;
+        if (OperatingSystem.IsWindows())
+        {
+            string trayIconPath =
+#if DEBUG
+                Path.GetFullPath($"Resources/wwwroot/{iconFile}");
+#else
+                Path.Combine(AppContext.BaseDirectory, "wwwroot", iconFile);
+#endif
+            trayIcon = new TrayIconService(
+                trayIconPath,
+                () => manager.IsRunning,
+                () => AppConfig.ConfigObject.TtsEnabled);
+
+            trayIcon.OnShowWindow += () =>
+            {
+                try
+                {
+                    IntPtr h = window.WindowHandle;
+                    if (h != IntPtr.Zero)
+                    {
+                        ShowWindow(h, 5 /* SW_SHOW */);
+                        ShowWindow(h, 9 /* SW_RESTORE */);
+                        SetForegroundWindow(h);
+                    }
+                }
+                catch { }
+            };
+            trayIcon.OnToggleListening += () =>
+            {
+                if (manager.IsRunning) { manager.Stop(); KikitanTranslator.Base.Outputs.SoundFeedback.PlayOff(); }
+                else { manager.Start(); KikitanTranslator.Base.Outputs.SoundFeedback.PlayOn(); }
+            };
+            trayIcon.OnToggleTts += () =>
+            {
+                AppConfig.ConfigObject.TtsEnabled = !AppConfig.ConfigObject.TtsEnabled;
+                if (!AppConfig.ConfigObject.TtsEnabled) manager.StopTts();
+            };
+            trayIcon.OnClearOverlay += () => manager.ClearOverlay();
+            trayIcon.OnExitRequested += () =>
+            {
+                try { trayIcon.Dispose(); } catch { }
+                manager.Shutdown();
+                Environment.Exit(0);
+            };
+        }
+
         window.WindowCreated += (_, _) =>
         {
             if (OperatingSystem.IsWindows())
@@ -135,6 +184,11 @@ public class Program
             windowInitialized = true;
             if (OperatingSystem.IsWindows())
             {
+                if (startMinimized)
+                {
+                    ShowWindow(window.WindowHandle, 0 /* SW_HIDE */);
+                    Log.Information("[WIN] Started silently in system tray (--minimized)");
+                }
                 UiDebugLog.LogWindowGeometry(window.WindowHandle, "WindowCreated");
             }
         };
@@ -290,6 +344,12 @@ public class Program
 
     [DllImport("user32.dll")]
     private static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);

@@ -424,6 +424,43 @@ export default function SettingsPage({ closeCallback, state, onUpdateFound }: Se
                                     <MenuItem value="kr">한국어</MenuItem>
                                 </Select>
                             </div>
+
+                            {/* Startup & System Tray */}
+                            <div className="liquid-glass-regular rounded-2xl p-4 md:p-5 flex flex-col gap-4">
+                                <p className="text-xs font-semibold apple-text-primary">
+                                    {localization.startup_and_tray_title[lang]}
+                                </p>
+
+                                <div className="flex items-center justify-between gap-4">
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-medium apple-text-primary">
+                                            {localization.launch_on_startup[lang]}
+                                        </p>
+                                        <p className="text-[11px] apple-text-secondary mt-0.5 leading-relaxed">
+                                            {localization.launch_on_startup_desc[lang]}
+                                        </p>
+                                    </div>
+                                    <AppleSwitch
+                                        checked={!!state.config.launch_on_startup}
+                                        onChange={(val) => setConfig("launch_on_startup", val)}
+                                    />
+                                </div>
+
+                                <div className="border-t apple-divider pt-3.5 flex items-center justify-between gap-4">
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-medium apple-text-primary">
+                                            {localization.minimize_to_tray[lang]}
+                                        </p>
+                                        <p className="text-[11px] apple-text-secondary mt-0.5 leading-relaxed">
+                                            {localization.minimize_to_tray_desc[lang]}
+                                        </p>
+                                    </div>
+                                    <AppleSwitch
+                                        checked={state.config.minimize_to_tray_on_close ?? true}
+                                        onChange={(val) => setConfig("minimize_to_tray_on_close", val)}
+                                    />
+                                </div>
+                            </div>
                         </div>
                     )}
 

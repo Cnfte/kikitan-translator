@@ -342,10 +342,16 @@ public sealed class TtsService : IDisposable
         return ms.ToArray();
     }
 
+    private static long _lastOscVoiceSentTick;
+
+    /// <summary>Environment.TickCount64 when TtsService last sent /input/Voice, used to prevent OscWatcher double-tap false triggers.</summary>
+    public static long LastOscVoiceSentTick => Interlocked.Read(ref _lastOscVoiceSentTick);
+
     private static void SendOscVoiceInput(int value)
     {
         var cfg = AppConfig.ConfigObject;
         if (cfg == null) return;
+        Interlocked.Exchange(ref _lastOscVoiceSentTick, Environment.TickCount64);
         var packet = BuildOscVoicePacket(value);
         SendUdp(packet, cfg.OscAddress, cfg.OscPort);
         if ((cfg.OscEnableDualDispatch || (cfg.OscSecondaryPort > 0 && cfg.OscSecondaryPort != cfg.OscPort)) && cfg.OscSecondaryPort > 0)

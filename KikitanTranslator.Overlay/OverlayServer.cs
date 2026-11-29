@@ -4,6 +4,7 @@ public class OverlayServer
 {
     private const int MaxEntries = 24;
     private const long IdleHideMs = 28_000;
+    private const long VrInterimMinIntervalMs = 120;
 
     private Form1? _form;
     private OpenVROverlay? _openVrOverlay;
@@ -25,6 +26,10 @@ public class OverlayServer
     private BubbleTheme _theme = new(false, 55, 0, false, true, 100);
     private bool _hasShownOnce;
     private bool _loopsStarted;
+
+    private long _lastVrRenderTick;
+    private bool _vrNeedsImmediate;
+    private bool _vrHasPendingInterim;
 
     public void StartForm(Form1 form, Rectangle workArea)
     {
@@ -82,6 +87,10 @@ public class OverlayServer
             {
                 lock (_stateLock)
                 {
+                    bool prevDesktopEnabled = _desktopEnabled;
+                    int prevPosition = _overlayPosition;
+                    var prevTheme = _theme;
+
                     _desktopEnabled = update.Header.HasFlag(OverlayPipeHeader.FlagDesktopEnabled);
                     _overlayPosition = Math.Clamp(update.Header.Position, 0, 5);
                     _theme = new BubbleTheme(
@@ -92,24 +101,40 @@ public class OverlayServer
                         NoLanguageSpace: update.Header.HasFlag(OverlayPipeHeader.FlagNoLanguageSpace),
                         ScalePercent: update.Header.ScalePercent > 0 ? update.Header.ScalePercent : 100);
 
+                    bool themeChanged = _theme != prevTheme;
+                    bool desktopPrefsChanged = themeChanged || _desktopEnabled != prevDesktopEnabled || _overlayPosition != prevPosition;
+
                     if (update.ClearRequested)
                     {
                         ClearHistoryLocked();
                         shouldRenderDesktop = true;
-                        shouldRenderVr = true;
+                        _vrNeedsImmediate = true;
+                        _vrHasPendingInterim = false;
                     }
 
                     foreach (var ev in update.NewEvents)
                     {
-                        ApplyEventLocked(ev, now);
-                        shouldRenderDesktop = true;
-                        shouldRenderVr = true;
+                        bool wasEmpty = _entries.Count == 0;
+                        if (ApplyEventLocked(ev, now))
+                        {
+                            shouldRenderDesktop = true;
+                            if (ev.IsFinal || wasEmpty)
+                            {
+                                _vrNeedsImmediate = true;
+                                _vrHasPendingInterim = false;
+                            }
+                            else
+                            {
+                                _vrHasPendingInterim = true;
+                            }
+                        }
                     }
 
-                    // Theme/toggle updates should refresh visible desktop overlay immediately
-                    if (!shouldRenderDesktop && _entries.Count > 0)
+                    // Theme/toggle updates should refresh visible overlays immediately
+                    if (_entries.Count > 0)
                     {
-                        shouldRenderDesktop = true;
+                        if (desktopPrefsChanged) shouldRenderDesktop = true;
+                        if (themeChanged) _vrNeedsImmediate = true;
                     }
                 }
             }
@@ -121,13 +146,22 @@ public class OverlayServer
                 {
                     ClearHistoryLocked();
                     shouldRenderDesktop = true;
-                    shouldRenderVr = true;
+                    _vrNeedsImmediate = true;
+                    _vrHasPendingInterim = false;
                 }
                 else if (MathF.Abs(_targetScrollOffset - _scrollOffset) > 0.5f)
                 {
                     float delta = _targetScrollOffset - _scrollOffset;
                     _scrollOffset = MathF.Abs(delta) <= 1.2f ? _targetScrollOffset : _scrollOffset + delta * 0.30f;
                     shouldRenderDesktop = true;
+                }
+
+                if (_vrNeedsImmediate || (_vrHasPendingInterim && (now - _lastVrRenderTick) >= VrInterimMinIntervalMs))
+                {
+                    shouldRenderVr = true;
+                    _vrNeedsImmediate = false;
+                    _vrHasPendingInterim = false;
+                    _lastVrRenderTick = now;
                 }
             }
 
@@ -138,26 +172,35 @@ public class OverlayServer
         }
     }
 
-    private void ApplyEventLocked(OverlayEventSlot ev, long now)
+    private bool ApplyEventLocked(OverlayEventSlot ev, long now)
     {
         string orig = ev.Original.Trim();
         string trans = ev.Translation.Trim();
-        if (orig.Length == 0 && trans.Length == 0) return;
+        if (orig.Length == 0 && trans.Length == 0) return false;
 
         bool isOther = ev.IsOther;
         bool isFinal = ev.IsFinal;
         ref int activeIdx = ref (isOther ? ref _activeOtherIndex : ref _activeSelfIndex);
+        var next = new OverlayChatEntry(isOther, orig, trans, isFinal);
 
         if (activeIdx >= 0 && activeIdx < _entries.Count)
         {
-            _entries[activeIdx] = new OverlayChatEntry(isOther, orig, trans, isFinal);
+            bool unchanged = _entries[activeIdx] == next;
+            _entries[activeIdx] = next;
             if (isFinal) activeIdx = -1;
+            _lastActivityTick = now;
+            return !unchanged;
         }
-        else
+
+        // Deduplicate back-to-back identical final events
+        if (isFinal && _entries.Count > 0 && _entries[^1] == next)
         {
-            _entries.Add(new OverlayChatEntry(isOther, orig, trans, isFinal));
-            activeIdx = isFinal ? -1 : _entries.Count - 1;
+            _lastActivityTick = now;
+            return false;
         }
+
+        _entries.Add(next);
+        activeIdx = isFinal ? -1 : _entries.Count - 1;
 
         // Trim oldest entries beyond cap while keeping active indices aligned
         while (_entries.Count > MaxEntries)
@@ -168,6 +211,7 @@ public class OverlayServer
         }
 
         _lastActivityTick = now;
+        return true;
     }
 
     private void ClearHistoryLocked()
@@ -253,9 +297,9 @@ public class OverlayServer
                 encodeBgraForDesktop: false,
                 snapToBottom: true);
 
-            if (vrFrame?.PngBytes is { Length: > 0 } png)
+            if (vrFrame is { BgraPremulPixels.Length: > 0 } vf)
             {
-                _openVrOverlay.SetOverlayFrame(png, 12000);
+                _openVrOverlay.SetOverlayFrame(vf.BgraPremulPixels, vf.Width, vf.Height, 32_000);
             }
         }
     }

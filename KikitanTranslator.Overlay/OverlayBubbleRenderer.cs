@@ -31,6 +31,11 @@ public readonly record struct BubbleRenderResult(
 
 public static class OverlayBubbleRenderer
 {
+    // Fixed VR texture dimensions (32-byte aligned) prevent SteamVR GPU texture reallocation
+    // and keep physical font size rock-steady across short and long sentences.
+    public const int VrCanvasWidth = 1472;
+    public const int VrCanvasHeight = 736;
+
     private readonly record struct TypefaceKey(int RuneValue, bool Bold);
 
     private static readonly ConcurrentDictionary<TypefaceKey, SKTypeface> TypefaceCache = new();
@@ -210,8 +215,8 @@ public static class OverlayBubbleRenderer
         float effectiveScroll = snapToBottom ? maxScroll : Math.Clamp(scrollOffset, 0f, maxScroll);
 
         int marginInt = (int)MathF.Ceiling(shadowMargin);
-        int totalW = cardW + marginInt * 2;
-        int totalH = cardH + marginInt * 2;
+        int totalW = encodePngForVr ? VrCanvasWidth : (cardW + marginInt * 2);
+        int totalH = encodePngForVr ? VrCanvasHeight : (cardH + marginInt * 2);
 
         var info = new SKImageInfo(totalW, totalH, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var surface = SKSurface.Create(info);
@@ -221,7 +226,10 @@ public static class OverlayBubbleRenderer
         canvas.Clear(SKColors.Transparent);
 
         float cornerRadius = MathF.Min(22f * scale, MathF.Min(cardW, cardH) * 0.40f);
-        var cardRect = new SKRect(marginInt, marginInt, marginInt + cardW, marginInt + cardH);
+        // Anchor VR card at bottom-center of the fixed transparent canvas so sentences grow smoothly upward
+        int cardLeft = encodePngForVr ? (totalW - cardW) / 2 : marginInt;
+        int cardTop = encodePngForVr ? (totalH - marginInt - cardH) : marginInt;
+        var cardRect = new SKRect(cardLeft, cardTop, cardLeft + cardW, cardTop + cardH);
         using var rrect = new SKRoundRect(cardRect, cornerRadius, cornerRadius);
 
         // Soft ambient drop shadow (desktop only)
@@ -341,7 +349,7 @@ public static class OverlayBubbleRenderer
         }
 
         byte[] bgraBytes = [];
-        if (encodeBgraForDesktop)
+        if (encodeBgraForDesktop || encodePngForVr)
         {
             bgraBytes = new byte[totalW * totalH * 4];
             var pin = System.Runtime.InteropServices.GCHandle.Alloc(bgraBytes, System.Runtime.InteropServices.GCHandleType.Pinned);
@@ -355,15 +363,7 @@ public static class OverlayBubbleRenderer
             }
         }
 
-        byte[]? pngBytes = null;
-        if (encodePngForVr)
-        {
-            using var image = surface.Snapshot();
-            using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-            pngBytes = data.ToArray();
-        }
-
-        return new BubbleRenderResult(bgraBytes, pngBytes, totalW, totalH, cardW, cardH, totalContentH, viewportH, maxScroll);
+        return new BubbleRenderResult(bgraBytes, null, totalW, totalH, cardW, cardH, totalContentH, viewportH, maxScroll);
     }
 
     private static float DrawBlock(SKCanvas canvas, WrappedBlock block, float left, float topY)

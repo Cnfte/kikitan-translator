@@ -33,6 +33,20 @@
 | `KikitanTranslator-Setup-vX.Y.Z.exe` | **推薦**：獨立 WPF 圖形安裝精靈，支援覆蓋升級、環境偵測與選用 VB-Audio 虛擬音效卡一鍵安裝 |
 | `KikitanTranslator-win-Portable.zip` | 綠色免安裝可攜式壓縮檔，解壓即用（需系統已安裝 .NET 9 Desktop Runtime） |
 
+> 如果這個專案對你有幫助，歡迎點擊頁面右上角的 **Star** 支持持續維護與更新！
+
+---
+
+## 聯絡方式與問題回饋
+
+使用過程中若遇到問題、有新功能建議或想交流設定經驗，歡迎透過以下方式聯絡修改版維護者：
+
+- **QQ**：`3893262114`
+- **Telegram**：[https://t.me/cnfte1](https://t.me/cnfte1)
+- **GitHub Issues**：[https://github.com/Cnfte/kikitan-translator/issues](https://github.com/Cnfte/kikitan-translator/issues)
+
+喜歡本專案的話，別忘了點一下右上角的 **Star**！
+
 ---
 
 ## 專案簡介

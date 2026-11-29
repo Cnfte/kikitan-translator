@@ -33,6 +33,20 @@
 | `KikitanTranslator-Setup-vX.Y.Z.exe` | **Recommended**: Standalone WPF installer with upgrade-in-place, runtime dependency checks, and optional one-click VB-Audio Virtual Cable setup |
 | `KikitanTranslator-win-Portable.zip` | Portable ZIP archive; extract and run (requires .NET 9 Desktop Runtime) |
 
+> If you find this project helpful, please consider clicking **Star** in the top-right corner to support ongoing updates!
+
+---
+
+## Contact & Feedback
+
+Have questions, bug reports, or feature suggestions for this modified build? Feel free to reach out:
+
+- **QQ**: `3893262114`
+- **Telegram**: [https://t.me/cnfte1](https://t.me/cnfte1)
+- **GitHub Issues**: [https://github.com/Cnfte/kikitan-translator/issues](https://github.com/Cnfte/kikitan-translator/issues)
+
+Don't forget to give this repository a **Star** if you enjoy using it!
+
 ---
 
 ## Overview

@@ -33,6 +33,20 @@
 | `KikitanTranslator-Setup-vX.Y.Z.exe` | **推奨**：スタンドアロン WPF インストーラー。上書き更新、必要ランタイム自動検出、任意の VB-Audio Virtual Cable ワンクリック導入に対応 |
 | `KikitanTranslator-win-Portable.zip` | インストール不要のポータブル版 ZIP（.NET 9 Desktop Runtime が必要） |
 
+> このプロジェクトが役に立ったら、ぜひ右上の **Star** をクリックして応援してください！
+
+---
+
+## 連絡先・フィードバック
+
+不具合報告や機能要望、設定に関するご相談などは以下よりお気軽にご連絡ください：
+
+- **QQ**：`3893262114`
+- **Telegram**：[https://t.me/cnfte1](https://t.me/cnfte1)
+- **GitHub Issues**：[https://github.com/Cnfte/kikitan-translator/issues](https://github.com/Cnfte/kikitan-translator/issues)
+
+気に入っていただけたら、リポジトリへの **Star** もよろしくお願いします！
+
 ---
 
 ## 概要

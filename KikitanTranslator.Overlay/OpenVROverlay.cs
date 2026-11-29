@@ -4,7 +4,7 @@ using Application = OVRSharp.Application;
 
 namespace KikitanTranslator.Overlay;
 
-public class OpenVROverlay : Application
+public class OpenVROverlay : Application, IDisposable
 {
     private readonly OVRSharp.Overlay _overlay;
     private readonly object _frameLock = new();
@@ -16,17 +16,19 @@ public class OpenVROverlay : Application
     private bool _hasUpdate;
     private bool _clearRequested;
     private long _hideAtTick;
+    private volatile bool _stopped;
+    private bool _disposed;
 
     private D3D11OverlayPresenter? _d3dPresenter;
     private bool _d3dInitAttempted;
     private byte[]? _rgbaFallbackBuffer;
 
     private readonly float _overlayDistance = -1.5f;
-    private readonly float _verticalOffset = -0.48f;
+    private readonly float _verticalOffset = -0.42f;
 
     public OpenVROverlay() : base(ApplicationType.Overlay)
     {
-        Console.WriteLine("Starting overlay...");
+        OverlayLog.Write("OpenVR initialized; creating kikitan-overlay");
 
         _overlay = new OVRSharp.Overlay("kikitan-overlay", "Kikitan Overlay");
         _overlay.WidthInMeters = 0.68f;
@@ -53,6 +55,7 @@ public class OpenVROverlay : Application
 
     public void SetOverlayFrame(byte[] bgraPixels, int width, int height, int timeMs)
     {
+        if (_stopped) return;
         lock (_frameLock)
         {
             _pendingBgra = bgraPixels;
@@ -67,6 +70,7 @@ public class OpenVROverlay : Application
 
     public void ClearOverlay()
     {
+        if (_stopped) return;
         lock (_frameLock)
         {
             _pendingBgra = null;
@@ -74,6 +78,13 @@ public class OpenVROverlay : Application
             _clearRequested = true;
             _hideAtTick = 0;
         }
+        _signal.Set();
+    }
+
+    public void Stop()
+    {
+        if (_stopped) return;
+        _stopped = true;
         _signal.Set();
     }
 
@@ -90,7 +101,7 @@ public class OpenVROverlay : Application
             catch { }
 
             _d3dPresenter = D3D11OverlayPresenter.TryCreate(adapterIndex);
-            Console.WriteLine(_d3dPresenter != null
+            OverlayLog.Write(_d3dPresenter != null
                 ? $"OpenVR overlay using D3D11 double-buffered presenter (adapter={adapterIndex})"
                 : "OpenVR overlay D3D11 unavailable; falling back to SetOverlayRaw");
         }
@@ -120,7 +131,7 @@ public class OpenVROverlay : Application
             _rgbaFallbackBuffer = new byte[byteCount];
         }
 
-        // Convert BGRA8888 -> RGBA8888 in-place into reusable buffer
+        // Convert BGRA8888 -> RGBA8888 into reusable buffer
         for (int i = 0; i < byteCount; i += 4)
         {
             _rgbaFallbackBuffer[i] = bgraPixels[i + 2];
@@ -135,7 +146,7 @@ public class OpenVROverlay : Application
             var err = OpenVR.Overlay.SetOverlayRaw(_overlay.Handle, pin.AddrOfPinnedObject(), (uint)width, (uint)height, 4);
             if (err != EVROverlayError.None)
             {
-                Console.WriteLine($"OpenVR SetOverlayRaw failed: {err}");
+                OverlayLog.Write($"OpenVR SetOverlayRaw failed: {err}");
                 return false;
             }
             return true;
@@ -150,67 +161,120 @@ public class OpenVROverlay : Application
     {
         bool isVisible = false;
 
-        while (true)
+        try
         {
-            int waitMs = isVisible ? 200 : 1000;
-            _signal.WaitOne(waitMs);
-
-            byte[]? bgraToSubmit = null;
-            int width = 0;
-            int height = 0;
-            bool clear = false;
-            long hideAt;
-
-            lock (_frameLock)
+            while (!_stopped)
             {
-                if (_clearRequested)
-                {
-                    clear = true;
-                    _clearRequested = false;
-                }
-                else if (_hasUpdate && _pendingBgra != null)
-                {
-                    bgraToSubmit = _pendingBgra;
-                    width = _pendingWidth;
-                    height = _pendingHeight;
-                    _pendingBgra = null;
-                    _hasUpdate = false;
-                }
-                hideAt = _hideAtTick;
-            }
+                int waitMs = isVisible ? 200 : 1000;
+                _signal.WaitOne(waitMs);
+                if (_stopped) break;
 
-            if (clear)
-            {
-                if (isVisible)
-                {
-                    _overlay.Hide();
-                    isVisible = false;
-                }
-                continue;
-            }
+                byte[]? bgraToSubmit = null;
+                int width = 0;
+                int height = 0;
+                bool clear = false;
+                long hideAt;
 
-            if (bgraToSubmit != null)
-            {
-                try
+                lock (_frameLock)
                 {
-                    // Upload texture BEFORE showing so OpenVR never displays an empty or stale frame
-                    if (SubmitFrame(bgraToSubmit, width, height) && !isVisible)
+                    if (_clearRequested)
                     {
-                        UpdateOverlayTransforms();
-                        _overlay.Show();
-                        isVisible = true;
+                        clear = true;
+                        _clearRequested = false;
+                    }
+                    else if (_hasUpdate && _pendingBgra != null)
+                    {
+                        bgraToSubmit = _pendingBgra;
+                        width = _pendingWidth;
+                        height = _pendingHeight;
+                        _pendingBgra = null;
+                        _hasUpdate = false;
+                    }
+                    hideAt = _hideAtTick;
+                }
+
+                if (clear)
+                {
+                    if (isVisible)
+                    {
+                        try { _overlay.Hide(); } catch { }
+                        isVisible = false;
+                    }
+                    continue;
+                }
+
+                if (bgraToSubmit != null)
+                {
+                    try
+                    {
+                        // Upload texture BEFORE showing so OpenVR never displays an empty or stale frame
+                        if (SubmitFrame(bgraToSubmit, width, height) && !isVisible)
+                        {
+                            UpdateOverlayTransforms();
+                            _overlay.Show();
+                            isVisible = true;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        OverlayLog.Write($"OpenVR overlay update error: {ex.Message}");
                     }
                 }
-                catch (Exception ex)
+                else if (isVisible && hideAt > 0 && Environment.TickCount64 >= hideAt)
                 {
-                    Console.WriteLine($"OpenVR overlay update error: {ex.Message}");
+                    try { _overlay.Hide(); } catch { }
+                    isVisible = false;
                 }
             }
-            else if (isVisible && hideAt > 0 && Environment.TickCount64 >= hideAt)
+        }
+        finally
+        {
+            CleanupOpenVrResources();
+        }
+    }
+
+    private void CleanupOpenVrResources()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        try { _overlay.Hide(); } catch { }
+        try { _overlay.Destroy(); } catch { }
+        try { _d3dPresenter?.Dispose(); } catch { }
+        _d3dPresenter = null;
+        try { Shutdown(); } catch { }
+        OverlayLog.Write("OpenVR overlay resources released");
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        CleanupOpenVrResources();
+        _signal.Dispose();
+    }
+}
+
+internal static class OverlayLog
+{
+    private static readonly object LockObj = new();
+    private static readonly string LogPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Kikitan Translator",
+        "logs",
+        "overlay.log");
+
+    public static void Write(string message)
+    {
+        string line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] {message}";
+        Console.WriteLine(line);
+        try
+        {
+            lock (LockObj)
             {
-                _overlay.Hide();
-                isVisible = false;
+                var dir = Path.GetDirectoryName(LogPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.AppendAllText(LogPath, line + Environment.NewLine);
             }
         }
+        catch { }
     }
 }

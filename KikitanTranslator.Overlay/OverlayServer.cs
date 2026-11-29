@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using KikitanTranslator.Overlay;
 
 public class OverlayServer
@@ -7,7 +8,7 @@ public class OverlayServer
     private const long VrInterimMinIntervalMs = 120;
 
     private Form1? _form;
-    private OpenVROverlay? _openVrOverlay;
+    private volatile OpenVROverlay? _openVrOverlay;
     private int _screenWidth = 1920;
     private int _screenHeight = 1080;
     private float _dpiScale = 1.0f;
@@ -40,18 +41,67 @@ public class OverlayServer
         StartLoops();
     }
 
-    public void StartOpenVR(OpenVROverlay openVrOverlay)
-    {
-        _openVrOverlay = openVrOverlay;
-        Task.Run(openVrOverlay.ImageLoop);
-        StartLoops();
-    }
-
-    private void StartLoops()
+    public void StartLoops()
     {
         if (_loopsStarted) return;
         _loopsStarted = true;
+        Task.Run(RunSteamVrWatcherLoop);
         Task.Run(RunPipeLoop);
+    }
+
+    /// <summary>
+    /// Continuously watches for SteamVR (vrserver + vrcompositor) starting or restarting.
+    /// Ensures the VR overlay hot-attaches even when Kikitan launches at Windows boot
+    /// or stays minimized in the system tray long before SteamVR is opened.
+    /// </summary>
+    private async Task RunSteamVrWatcherLoop()
+    {
+        while (true)
+        {
+            try
+            {
+                bool steamVrRunning =
+                    Process.GetProcessesByName("vrserver").Length > 0 &&
+                    Process.GetProcessesByName("vrcompositor").Length > 0;
+
+                if (steamVrRunning && _openVrOverlay == null)
+                {
+                    try
+                    {
+                        var vr = new OpenVROverlay();
+                        _openVrOverlay = vr;
+                        _ = Task.Run(vr.ImageLoop);
+                        OverlayLog.Write("SteamVR detected; VR overlay attached");
+
+                        // Immediately render any currently visible subtitles into the newly attached VR overlay
+                        lock (_stateLock)
+                        {
+                            if (_entries.Count > 0)
+                            {
+                                _vrNeedsImmediate = true;
+                            }
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        OverlayLog.Write($"SteamVR attach pending (will retry): {ex.Message}");
+                    }
+                }
+                else if (!steamVrRunning && _openVrOverlay != null)
+                {
+                    OverlayLog.Write("SteamVR exited; detaching VR overlay");
+                    var old = _openVrOverlay;
+                    _openVrOverlay = null;
+                    try { old.Stop(); } catch { }
+                }
+            }
+            catch (Exception ex)
+            {
+                OverlayLog.Write($"SteamVR watcher error: {ex.Message}");
+            }
+
+            await Task.Delay(2000);
+        }
     }
 
     private async Task RunPipeLoop()
@@ -241,10 +291,12 @@ public class OverlayServer
             currentScroll = _scrollOffset;
         }
 
+        var vrOverlay = _openVrOverlay;
+
         if (snapshot.Length == 0)
         {
             _form?.ClearOverlay();
-            if (renderVr) _openVrOverlay?.ClearOverlay();
+            if (renderVr) vrOverlay?.ClearOverlay();
             return;
         }
 
@@ -285,7 +337,7 @@ public class OverlayServer
             }
         }
 
-        if (renderVr && _openVrOverlay != null)
+        if (renderVr && vrOverlay != null)
         {
             var vrFrame = OverlayBubbleRenderer.RenderConversation(
                 snapshot,
@@ -299,7 +351,7 @@ public class OverlayServer
 
             if (vrFrame is { BgraPremulPixels.Length: > 0 } vf)
             {
-                _openVrOverlay.SetOverlayFrame(vf.BgraPremulPixels, vf.Width, vf.Height, 32_000);
+                vrOverlay.SetOverlayFrame(vf.BgraPremulPixels, vf.Width, vf.Height, 32_000);
             }
         }
     }

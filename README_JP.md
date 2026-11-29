@@ -18,7 +18,7 @@
 
 > **著作権およびアップストリーム表記 / Copyright & Attribution**
 >
-> 本プロジェクトはオープンソースプロジェクト [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（ベースコミット `768eb89`）を基にした機能拡張フォークです（現行バージョン：`v2.6.1`）。  
+> 本プロジェクトはオープンソースプロジェクト [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（ベースコミット `768eb89`）を基にした機能拡張フォークです（現行バージョン：`v2.6.3`）。  
 > オリジナル版の著作権は **SergioMarquina**（`Copyright 2024 SergioMarquina`）および原リポジトリの貢献者に帰属します（MIT License、詳細は [LICENSE.md](LICENSE.md) を参照）。ぜひ上記の Booth / Buy Me a Coffee より原作者をご支援ください。
 
 ---

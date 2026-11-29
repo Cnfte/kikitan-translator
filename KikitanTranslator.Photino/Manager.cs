@@ -75,6 +75,11 @@ public class Manager
     private readonly TtsService _ttsService = new();
     private readonly MicPassthroughMixer _passthroughMixer = new();
     private readonly GlobalHotkeyService _hotkeyService;
+    private OscWatcher? _oscWatcher;
+
+    private readonly object _standbyLock = new();
+    private Bing? _standbyWakeRecognizer;
+    private volatile bool _isShuttingDown;
 
     private Connector _connector;
 
@@ -82,7 +87,10 @@ public class Manager
 
     public void Shutdown()
     {
-        try { Stop(); } catch { }
+        _isShuttingDown = true;
+        try { StopStandbyVoiceListener(); } catch { }
+        try { Stop(startStandby: false); } catch { }
+        try { _oscWatcher?.Dispose(); } catch { }
         try { StopLeftoverOverlays(); } catch { }
         try { _hotkeyService.Dispose(); } catch { }
         try { _passthroughMixer.Dispose(); } catch { }
@@ -164,9 +172,10 @@ public class Manager
         AppConfig.OnUpdate += () =>
         {
             _appState.Config = AppConfig.ConfigObject;
-            _mic.SetPushToTalkMode(AppConfig.ConfigObject.Hotkeys.PttEnabled);
+            if (_running) _mic.SetPushToTalkMode(AppConfig.ConfigObject.Hotkeys.PttEnabled);
             _hotkeyService.UpdateBindings(AppConfig.ConfigObject.Hotkeys);
             _passthroughMixer.SyncWithConfig();
+            SyncStandbyVoiceListener();
 
             SyncOverlayTheme();
             SendUpdateToUI();
@@ -202,14 +211,14 @@ public class Manager
 
         try
         {
-            var oscWatcher = new OscWatcher();
-            oscWatcher.MuteStatusChanged += muted =>
+            _oscWatcher = new OscWatcher();
+            _oscWatcher.MuteStatusChanged += muted =>
             {
                 _appState.IsMuted = muted;
                 
                 SendUpdateToUI();
             };
-            oscWatcher.MuteDoubleTapped += () =>
+            _oscWatcher.MuteDoubleTapped += () =>
             {
                 if (!AppConfig.ConfigObject.VrMuteDoubleTapToggle) return;
                 Log.Information($"[OSC] VR Mute button double-tapped: running={_running}");
@@ -217,7 +226,7 @@ public class Manager
                 {
                     Stop();
                     SoundFeedback.PlayOff();
-                    SendNotification("VR 双击静音键：已暂停翻译（物理麦原声透传保持在线）", 0);
+                    SendNotification("VR 双击静音键：已暂停翻译（物理麦原声透传与语音唤醒待机保持在线）", 0);
                 }
                 else
                 {
@@ -226,18 +235,18 @@ public class Manager
                     SendNotification("VR 双击静音键：已开启实时翻译", 3);
                 }
             };
-            oscWatcher.AvatarToggleChanged += enable =>
+            _oscWatcher.AvatarToggleChanged += enable =>
             {
                 if (enable && !_running) { Start(); SoundFeedback.PlayOn(); }
                 else if (!enable && _running) { Stop(); SoundFeedback.PlayOff(); }
             };
-            oscWatcher.AvatarTtsChanged += enable =>
+            _oscWatcher.AvatarTtsChanged += enable =>
             {
                 AppConfig.ConfigObject.TtsEnabled = enable;
                 if (!enable) StopTts();
                 if (enable) SoundFeedback.PlayOn(); else SoundFeedback.PlayOff();
             };
-            oscWatcher.AvatarDesktopChanged += enable =>
+            _oscWatcher.AvatarDesktopChanged += enable =>
             {
                 if (AppConfig.ConfigObject.DesktopTranslation != enable)
                 {
@@ -246,7 +255,7 @@ public class Manager
                     SoundFeedback.PlaySwitch();
                 }
             };
-            oscWatcher.AvatarPresetChanged += idx =>
+            _oscWatcher.AvatarPresetChanged += idx =>
             {
                 var presets = AppConfig.ConfigObject.LanguagePresets;
                 if (idx >= 0 && idx < presets.Count)
@@ -255,12 +264,19 @@ public class Manager
                     SoundFeedback.PlaySwitch();
                 }
             };
-            oscWatcher.Start();
+            _oscWatcher.Start();
         }
         catch (Exception ex)
         {
             Log.Warning($"[APP] OscWatcher failed to start: {ex.Message}");
         }
+
+        // Start free local standby voice-command listener shortly after launch when VR voice commands are enabled
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1500);
+            SyncStandbyVoiceListener();
+        });
         
         Task.Run(async () =>
         {
@@ -317,6 +333,10 @@ public class Manager
 
             return;
         }
+
+        // Stop lightweight standby voice-command listener before taking over the microphone
+        StopStandbyVoiceListener();
+        _mic.SetPushToTalkMode(AppConfig.ConfigObject.Hotkeys.PttEnabled);
 
         IRecognizer rMic = CreateRecognizer(_mic);
 
@@ -602,7 +622,7 @@ public class Manager
         }
     }
 
-    public void Stop()
+    public void Stop(bool startStandby = true)
     {
         Log.Information($"[APP] Stopping...");
         _running = false;
@@ -619,6 +639,15 @@ public class Manager
         _appState.Status = 0;
         _appState.PttActive = false;
         SendUpdateToUI();
+
+        if (startStandby && !_isShuttingDown)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(350);
+                SyncStandbyVoiceListener();
+            });
+        }
     }
 
     public async void RestartIfRunning()
@@ -628,7 +657,7 @@ public class Manager
         if (_running)
         {
             _appState.Status = 1;
-            Stop();
+            Stop(startStandby: false);
 
             await Task.Delay(100);
             
@@ -728,13 +757,15 @@ public class Manager
 
         string lower = cmd.ToLowerInvariant();
 
-        if (lower is "关闭翻译" or "暂停翻译" or "停止翻译" or "翻译关闭" or "闭麦翻译" or "stop translate" or "stop translation" or "pause translate" or "pause translation")
+        if (lower is "关闭翻译" or "暂停翻译" or "停止翻译" or "翻译关闭" or "闭麦翻译"
+            or "关闭翻页" or "暂停翻页" or "停止翻页" or "关闭翻印"
+            or "stop translate" or "stop translation" or "pause translate" or "pause translation")
         {
             _ = Task.Run(() =>
             {
                 Stop();
                 SoundFeedback.PlayOff();
-                SendNotification("VR 语音口令：已暂停翻译（物理麦原声透传保持在线）", 0);
+                SendNotification("VR 语音口令：已暂停翻译（物理麦原声透传与语音唤醒待机保持在线）", 0);
             });
             return true;
         }
@@ -764,6 +795,23 @@ public class Manager
         }
 
         // Preset switching commands: "切换日语" / "切换日语房" / "切换到英语" / "switch to japanese"
+        if (TryMatchPresetVoiceCommand(lower, out var matchedPreset))
+        {
+            var id = matchedPreset!.Id;
+            _ = Task.Run(() =>
+            {
+                ApplyPreset(id);
+                SoundFeedback.PlaySwitch();
+            });
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryMatchPresetVoiceCommand(string lower, out LanguagePreset? matched)
+    {
+        matched = null;
         string? targetPresetQuery = null;
         string[] prefixes = ["切换到", "切到", "切换", "switch to ", "switch "];
         foreach (var p in prefixes)
@@ -775,30 +823,139 @@ public class Manager
             }
         }
 
-        if (!string.IsNullOrEmpty(targetPresetQuery))
-        {
-            var presets = AppConfig.ConfigObject.LanguagePresets;
-            var matched = presets.FirstOrDefault(pr =>
-                pr.Name.Equals(targetPresetQuery, StringComparison.OrdinalIgnoreCase) ||
-                pr.Name.Replace("房", "").Equals(targetPresetQuery, StringComparison.OrdinalIgnoreCase) ||
-                (targetPresetQuery is "英语" or "英文" or "english" && pr.TargetLanguage == "en" && !pr.DesktopAutoDetect) ||
-                (targetPresetQuery is "日语" or "日文" or "japanese" && pr.TargetLanguage == "ja") ||
-                (targetPresetQuery is "韩语" or "韩文" or "korean" && pr.TargetLanguage == "ko") ||
-                (targetPresetQuery is "多语" or "多语混聊" or "自动" or "multi" && pr.DesktopAutoDetect));
+        if (string.IsNullOrEmpty(targetPresetQuery)) return false;
 
-            if (matched != null)
-            {
-                var id = matched.Id;
-                _ = Task.Run(() =>
-                {
-                    ApplyPreset(id);
-                    SoundFeedback.PlaySwitch();
-                });
-                return true;
-            }
+        var presets = AppConfig.ConfigObject.LanguagePresets;
+        matched = presets.FirstOrDefault(pr =>
+            pr.Name.Equals(targetPresetQuery, StringComparison.OrdinalIgnoreCase) ||
+            pr.Name.Replace("房", "").Equals(targetPresetQuery, StringComparison.OrdinalIgnoreCase) ||
+            (targetPresetQuery is "英语" or "英文" or "english" && pr.TargetLanguage == "en" && !pr.DesktopAutoDetect) ||
+            (targetPresetQuery is "日语" or "日文" or "japanese" && pr.TargetLanguage == "ja") ||
+            (targetPresetQuery is "韩语" or "韩文" or "korean" && pr.TargetLanguage == "ko") ||
+            (targetPresetQuery is "多语" or "多语混聊" or "自动" or "multi" && pr.DesktopAutoDetect));
+        return matched != null;
+    }
+
+    private sealed class SilentErrorHandler : IErrorHandler
+    {
+        public void OnError(string message) => Log.Debug($"[VR-WAKE] Standby recognizer notice: {message}");
+    }
+
+    private void SyncStandbyVoiceListener()
+    {
+        if (_isShuttingDown || _running || !AppConfig.ConfigObject.VrVoiceCommandsEnabled || string.IsNullOrWhiteSpace(AppConfig.ConfigObject.Microphone))
+        {
+            StopStandbyVoiceListener();
+            return;
         }
 
-        return false;
+        lock (_standbyLock)
+        {
+            if (_standbyWakeRecognizer != null || _running || _isShuttingDown) return;
+
+            try
+            {
+                // Disable PTT gating while in standby so spoken wake commands always get heard
+                _mic.SetPushToTalkMode(false);
+
+                var wakeBing = new Bing(_mic);
+                wakeBing.OnRecognitionReceived += (text, final) =>
+                {
+                    if (!final || _running || _isShuttingDown || !AppConfig.ConfigObject.VrVoiceCommandsEnabled) return;
+                    HandleStandbyVoiceCommand(text);
+                };
+
+                string lang = string.IsNullOrWhiteSpace(AppConfig.ConfigObject.SourceLanguage)
+                    ? "zh"
+                    : AppConfig.ConfigObject.SourceLanguage;
+                wakeBing.Start(lang, new SilentErrorHandler());
+                _standbyWakeRecognizer = wakeBing;
+                Log.Information($"[VR-WAKE] Standby free voice-command listener started (lang={lang})");
+            }
+            catch (Exception ex)
+            {
+                Log.Warning($"[VR-WAKE] Failed to start standby voice listener: {ex.Message}");
+            }
+        }
+    }
+
+    private void StopStandbyVoiceListener()
+    {
+        Bing? toDispose;
+        lock (_standbyLock)
+        {
+            toDispose = _standbyWakeRecognizer;
+            _standbyWakeRecognizer = null;
+        }
+
+        if (toDispose != null)
+        {
+            try
+            {
+                toDispose.Dispose();
+                Log.Information("[VR-WAKE] Standby voice-command listener stopped");
+            }
+            catch { }
+        }
+    }
+
+    private void HandleStandbyVoiceCommand(string rawText)
+    {
+        string cmd = NormalizeVoiceCommand(rawText);
+        if (string.IsNullOrEmpty(cmd) || cmd.Length > 24) return;
+        string lower = cmd.ToLowerInvariant();
+
+        if (lower is "开启翻译" or "打开翻译" or "启动翻译" or "开始翻译" or "恢复翻译" or "继续翻译" or "翻译开启"
+            or "开启翻页" or "打开翻页" or "启动翻页" or "开始翻页" or "恢复翻页" or "开启翻印" or "打开翻印"
+            or "start translation" or "start translate" or "resume translation" or "resume translate"
+            or "enable translation" or "open translation" or "翻訳開始" or "翻訳オン")
+        {
+            Log.Information($"[VR-WAKE] Wake command matched: \"{cmd}\"");
+            _ = Task.Run(() =>
+            {
+                Start();
+                SoundFeedback.PlayOn();
+                SendNotification("VR 语音唤醒：已开启实时翻译", 3);
+            });
+            return;
+        }
+
+        if (TryMatchPresetVoiceCommand(lower, out var matchedPreset))
+        {
+            var id = matchedPreset!.Id;
+            Log.Information($"[VR-WAKE] Preset wake command matched: \"{cmd}\" -> {matchedPreset.Name}");
+            _ = Task.Run(() =>
+            {
+                ApplyPreset(id);
+                if (!_running) Start();
+                SoundFeedback.PlayOn();
+                SendNotification($"VR 语音唤醒：已切换至「{matchedPreset.Name}」并开启翻译", 3);
+            });
+            return;
+        }
+
+        if (lower is "开启语音" or "打开语音" or "开启声传" or "打开声传" or "开启tts" or "tts on" or "unmute tts")
+        {
+            AppConfig.ConfigObject.TtsEnabled = true;
+            SoundFeedback.PlayOn();
+            SendNotification("VR 语音口令：已开启外语 TTS 声传", 3);
+            return;
+        }
+
+        if (lower is "关闭语音" or "关闭声传" or "静音语音" or "关闭tts" or "tts off" or "mute tts")
+        {
+            AppConfig.ConfigObject.TtsEnabled = false;
+            StopTts();
+            SoundFeedback.PlayOff();
+            SendNotification("VR 语音口令：已关闭外语 TTS 声传", 0);
+            return;
+        }
+
+        if (lower is "清空字幕" or "清除字幕" or "clear overlay" or "clear subtitles")
+        {
+            ClearOverlay();
+            SoundFeedback.PlaySwitch();
+        }
     }
 
     public void SendNotification(string msg, int level = 0)

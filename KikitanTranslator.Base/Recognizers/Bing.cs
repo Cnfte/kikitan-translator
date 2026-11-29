@@ -29,6 +29,7 @@ public class Bing : IRecognizer
     private string _language;
 
     private long _bytesSend;
+    private volatile bool _disposed;
     
     private readonly uint RESTART_LIMIT = 20;
 
@@ -167,9 +168,10 @@ public class Bing : IRecognizer
             Log.Error($"[BING] Websocket connection has closed. Reason: {info.Type}");
             ChangeRecognizerStatus(RecognizerStatus.NotStarted);
 
-            if (info.Type != DisconnectionType.ByServer) return;
+            if (_disposed || info.Type != DisconnectionType.ByServer) return;
             Log.Information($"[BING] Server disconnect; restart scheduled in 1000ms: connection={_connectionId}, capture={_capture.GetType().Name}");
             await Task.Delay(1000);
+            if (_disposed) return;
             
             Start(_language, errorHandler);
         });
@@ -180,7 +182,7 @@ public class Bing : IRecognizer
     public void Stop()
     {
         _capture.Stop();
-        _client.Stop(WebSocketCloseStatus.NormalClosure, "User request");
+        try { _client?.Stop(WebSocketCloseStatus.NormalClosure, "User request"); } catch { }
         ChangeRecognizerStatus(RecognizerStatus.NotStarted);
          
         Log.Information("[BING] Bing recognizer has stopped");
@@ -190,6 +192,8 @@ public class Bing : IRecognizer
 
     private void OnAudioData(float[] samples, bool speech)
     {
+        if (_disposed || _client == null || !_client.IsRunning) return;
+
         var byteArray = new byte[samples.Length * 2]; 
 
         for (int i = 0; i < samples.Length; i++)
@@ -375,7 +379,9 @@ public class Bing : IRecognizer
 
     public void Dispose()
     {
-        Stop();
-        _client.Dispose();
+        _disposed = true;
+        _capture.OnDataReceived -= OnAudioData;
+        try { Stop(); } catch { }
+        try { _client?.Dispose(); } catch { }
     }
 }

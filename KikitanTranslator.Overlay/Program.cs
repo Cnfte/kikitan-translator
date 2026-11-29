@@ -34,8 +34,6 @@ static class Program
         
         var server = new OverlayServer();
 
-        if (Process.GetProcessesByName("vrserver").Length != 0) server.StartOpenVR(new OpenVROverlay());
-        
         if (Screen.PrimaryScreen != null)
         {
             Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
@@ -48,6 +46,11 @@ static class Program
             server.StartForm(form, bounds);
             
             Application.Run(form);
+        }
+        else
+        {
+            server.StartLoops();
+            Thread.Sleep(Timeout.Infinite);
         }
     }
 }

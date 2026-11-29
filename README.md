@@ -1,6 +1,11 @@
 # Kikitan Translator (Liquid Glass Mod)
 
 <div align="center">
+
+**简体中文** | [繁體中文](README_ZH.md) | [English](README_EN.md) | [日本語](README_JP.md)
+
+<br>
+
 <a href="https://sergiomarquina.booth.pm/items/6073050">
 <img src="https://media.buyee.jp/guide/addtobuyee/assets/img/store-logo-booth.png" alt="Booth Store" width="150" align="center">
 </a>
@@ -8,19 +13,31 @@
 <img src="https://i.imgur.com/l7NBjqk.png" alt="Buy Me a Coffee" width="150" height="45" align="center">
 </a>
 <br><br>
-<img width=500 src="https://raw.githubusercontent.com/Cnfte/kikitan-translator/refs/heads/main/%7BC331A962-49C6-4779-8EB2-8B53CC763344%7D.png" />
+<img width="500" src="https://raw.githubusercontent.com/Cnfte/kikitan-translator/refs/heads/main/%7BC331A962-49C6-4779-8EB2-8B53CC763344%7D.png" />
 </div>
 
 > **著作权与上游声明 / Copyright & Attribution**
 >
-> 本项目为基于开源项目 [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（上游提交基线 `768eb89`）的二次修改版（当前版本：`v2.6.0`）。  
+> 本项目为基于开源项目 [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（上游提交基线 `768eb89`）的二次修改版（当前版本：`v2.6.1`）。  
 > 原项目著作权归 **SergioMarquina**（`Copyright 2024 SergioMarquina`）及原仓库贡献者所有，完整授权条款保留于根目录 [LICENSE.md](LICENSE.md)（MIT License）。请优先通过上方原版作者主页支持原作者。
+
+---
+
+## 下载地址（GitHub Releases）
+
+- **最新版直达**：[https://github.com/Cnfte/kikitan-translator/releases/latest](https://github.com/Cnfte/kikitan-translator/releases/latest)
+- **全部历史版本**：[https://github.com/Cnfte/kikitan-translator/releases](https://github.com/Cnfte/kikitan-translator/releases)
+
+| 发布包 | 说明 |
+| --- | --- |
+| `KikitanTranslator-Setup-vX.Y.Z.exe` | **推荐**：独立 WPF 图形安装向导，支持覆盖升级、环境检测与可选 VB-Audio 虚拟声卡一键安装 |
+| `KikitanTranslator-win-Portable.zip` | 绿色免安装便携压缩包，解压即用（需系统已安装 .NET 9 Desktop Runtime） |
 
 ---
 
 ## 项目简介
 
-Kikitan Translator 是一款面向 VRChat 及跨语言语音社交的实时语音识别、翻译、外语声传（TTS）与 OSC Chatbox 同步工具。支持中文、英语、日语、韩语、法语、德语、俄语、西班牙语等数十种语言实时互译，提供纯语音转文字模式、单框聚合自动滚动桌面悬浮窗、物理麦克风原声透传混音及 VRChat OSC 自动开麦联动。
+Kikitan Translator 是一款面向 VRChat 及跨语言语音社交的实时语音识别、翻译、外语声传（TTS）与 OSC Chatbox 同步工具。支持中文、英语、日语、韩语、法语、德语、俄语、西班牙语等数十种语言实时互译，提供纯语音转文字模式、PC 与 SteamVR 双端悬浮字幕、物理麦克风原声透传混音、VR 免切桌面操控及 VRChat OSC 自动开麦联动。
 
 ---
 
@@ -28,9 +45,10 @@ Kikitan Translator 是一款面向 VRChat 及跨语言语音社交的实时语�
 
 完整按版本排列的技术变更记录请参阅 [CHANGELOG.md](CHANGELOG.md)。
 
-### 1. PC 单框聚合双语悬浮窗与 Liquid Glass 界面
-- **单框时间线聚合与自动滚动**：将「对方」（桌面音频翻译）与「我」（麦克风与手动输入）按时间顺序聚合在同一个无边框大圆角磨砂卡片中显示；短句自适应紧凑尺寸，多轮对话自动平滑滚动并带有顶部 0% 透明渐隐遮罩与右侧极简滚动条。
-- **全功能悬浮窗定制**：支持 6 方位屏幕锚点定位（底部居中/左下/右下/顶部居中/左上/右上）、75%–150% 字号缩放、一键实时预览与清空；点击停止监听后立即清空并隐藏悬浮窗。底层采用 `PerMonitorV2` 高分屏排版与 8 槽环形内存映射管道。
+### 1. PC / VR 零闪烁双语悬浮窗与 Liquid Glass 界面
+- **PC 单框时间线聚合与自动滚动**：将「对方」（桌面音频翻译）与「我」（麦克风与手动输入）按时间顺序聚合在同一个无边框大圆角磨砂卡片中显示；短句自适应紧凑尺寸，多轮对话自动平滑滚动并带有顶部 0% 透明渐隐遮罩与右侧极简滚动条。
+- **VR Direct3D 11 双缓冲零闪烁悬浮窗**：SteamVR 悬浮字幕采用原生零依赖 Direct3D 11 双缓冲离屏 GPU 纹理直传与固定 `1472×736` 透明画布底部居中锚定，彻底消除旧版磁盘文件重载引发的黑屏闪烁与字号跳动，支持预乘 Alpha 抗锯齿与 28 秒会话周期同步。
+- **全功能悬浮窗定制**：PC 端支持 6 方位屏幕锚点定位（底部居中/左下/右下/顶部居中/左上/右上）、75%–150% 字号缩放、一键实时预览与清空；点击停止监听后立即清空并隐藏悬浮窗。
 - **全主题 Liquid Glass 液态玻璃**：深色/浅色双主题切换及 `0–100` 玻璃磨砂透度实时调节（`glass_opacity`），无边框 `WS_POPUP` + Windows 11 DWM Acrylic 合成，消除原生标题栏重影与最大化边缘偏移。
 
 ### 2. 7 套语音识别（STT）方案与对方多语混聊自动识别
@@ -57,13 +75,14 @@ Kikitan Translator 是一款面向 VRChat 及跨语言语音社交的实时语�
   - 内置防回环啸叫保护，自动拦截物理麦与输出设备指向同一虚拟声卡的错误配置。
 - **VRChat OSC 自动开麦联动（`/input/Voice`）**：TTS 播报外语瞬间自动通过 VRChat 官方 OSC 接口开麦、连续多句期间保持开麦、播完补 250ms 尾音后自动恢复闭麦；支持「切换开麦模式（适配默认按 V / VR 头显开麦）」与「按住说话模式」，全程合规不触碰反作弊（EAC）。
 
-### 4. VRChat 社交效率工具与全局快捷键
+### 4. VRChat 社交效率工具、全局快捷键与 VR 免切桌面控制
 - **场景语言预设一键切换**：内置「英语房」「日语房」「韩语房」「多语混聊」预设并支持自定义增删，主界面顶部一键原子切换双向语种与多语自动识别。
-- **全局快捷键、按键说话（PTT）与 VR 免切桌面控制**：
+- **全局快捷键、按键说话（PTT）与 VR 免切桌面操控**：
   - 桌面端基于 Windows 低级键盘与鼠标侧键（`Mouse4` / `Mouse5`）观察钩子，不拦截游戏输入；支持按住说话（含松开尾音缓冲与静音自动截断上屏）、一键启停监听、开关桌面音频翻译、清空悬浮窗、轮换语言预设与快捷短语 1–5 热键。
-  - **VR 头显免切桌面**：支持 VR 手柄 **0.7 秒内快速连按 2 次静音键**一键启停翻译（零改模型、任意 Avatar 通用）、**VR 语音口令控制**（说「关闭翻译 / 关闭语音 / 开启语音 / 切换日语房 / 清空字幕」本地直接拦截执行）以及柔和的本地耳机状态提示音。
-  - **开机后台静默启动 + 系统托盘常驻**：支持随 Windows 开机隐藏至托盘自动运行，关闭主窗口自动最小化到托盘，后台持续维持物理麦透传与 VR OSC 监听，进游戏无需先手动打开翻译器即可直接说话。
-- **超长句自动分段发送 Chatbox**：当译文超过 VRChat 144 字符上限时，按句读标点智能拆分为 `(1/N)` 分段并以安全间隔（>= 1.8 秒）顺序播报，新发言到达或停止监听时立即取消旧句残留分段。
+  - **VR 手柄快速连按 2 次静音键**：通过 VRChat 官方 OSCQuery 监听静音状态，0.7 秒内连按 2 次静音键即可免切桌面一键启停翻译（零改模型、任意 Avatar 通用），并开放自定义 Avatar 轮盘参数联动。
+  - **VR 语音口令控制与本地耳机提示音**：说出「关闭翻译 / 暂停翻译 / 关闭语音 / 开启语音 / 切换英语房 / 切换日语房 / 切换韩语房 / 切换多语混聊 / 清空字幕」本地直接拦截执行（绝不误发到 Chatbox 或 TTS），配合仅输出到本地耳机的柔和双音提示音。
+  - **开机后台静默启动 + 系统托盘常驻**：支持随 Windows 开机隐藏至托盘自动运行（`--minimized`），关闭窗口自动最小化到托盘，后台持续维持物理麦透传与 VR OSC 监听，进游戏无需手动打开翻译器即可直接说话。
+- **超长句双语智能分段发送 Chatbox**：统计「译文 + 原文合计长度」，超过 VRChat 144 字符上限时按中英文句读对齐智能拆分为 `(i/N)` 分段，首段立即发送，后续分段按安全间隔（`>= 2200ms`）依次播报并刷新输入提示。
 - **快捷短语、自定义翻译词典与历史记录**：主界面内置快捷短语抽屉；支持专有名词/好友昵称/VRChat 黑话固定译法词典；历史记录本地持久化（最多 100 条），支持实时搜索、复制、一键重发与导出 `.txt`。
 
 ### 5. 多模型翻译服务商、代理与双路 OSC
@@ -71,7 +90,7 @@ Kikitan Translator 是一款面向 VRChat 及跨语言语音社交的实时语�
 - 内置 HTTP / HTTPS / SOCKS5 / SOCKS4 代理管理与延迟测试，全局统一路由。
 - 支持 OSC 双端口同步分发（适配 SlimeVR 9002 一键配置）。
 
-### 6. 全新 WPF 交互式安装包与云端自动更新
+### 6. 独立 WPF 安装向导与云端自动更新
 - **WPF 自包含单文件安装向导（`KikitanTranslator.Installer`）**：无需预先安装 .NET 运行库即可启动，自动检测并支持交互式一键安装 **WebView2 Runtime**、**.NET 9.0 Windows Desktop Runtime**、**ASP.NET Core 9.0 Runtime**、**Visual C++ 2015–2022 Redistributable (x64)** 以及推荐可选的 **VB-Audio Virtual Cable 虚拟声卡**；覆盖安装自动保留 `config.json`。
 - **云端自动检测与手动检查更新**：启动时及在设置中点击「检查更新」均可拉取云端更新清单核对版本并自动下载覆盖更新，更新完成后首次启动自动展示云端更新日志。
 
@@ -86,6 +105,7 @@ Kikitan Translator 是一款面向 VRChat 及跨语言语音社交的实时语�
    - 开启外语 TTS，主输出设备选择 `CABLE Input (VB-Audio Virtual Cable)`。
    - 内置物理麦克风透传混音选择 **「智能直通」**。
    - 开启 **「VRChat OSC 自动开麦联动」**（默认使用切换开麦模式即可适配桌面与 VR）。
+5. （可选）在 **全局快捷键与按键说话** 中开启 **「开机自动在系统托盘后台静默启动」** 与 **「VR 手柄快速连按 2 次静音键启停翻译」**。
 
 ---
 
@@ -123,7 +143,7 @@ cd ../..
 # 如需递增次版本号 / 指定版本 / 保持当前版本号：
 .\build-release.ps1 -Bump minor
 .\build-release.ps1 -Bump none
-.\build-release.ps1 -SetVersion 2.5.0
+.\build-release.ps1 -SetVersion 2.6.1
 ```
 
 *注：开发调试前端 UI 时，可在 `KikitanTranslator.Photino/UserInterface` 目录运行 `npm run dev`，并使用 Debug 配置启动主程序加载本地 Vite 开发服务器（`http://localhost:1420`）。*

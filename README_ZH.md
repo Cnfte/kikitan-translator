@@ -1,4 +1,4 @@
-# Kikitan Translator (Liquid Glass Mod)
+# Kikitan Translator (Enhanced Mod)
 
 <div align="center">
 
@@ -18,7 +18,7 @@
 
 > **著作權與上游聲明 / Copyright & Attribution**
 >
-> 本專案為基於開源專案 [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（上游提交基線 `768eb89`）的二次修改版（目前版本：`v2.6.3`）。  
+> 本專案為基於開源專案 [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（上游提交基線 `768eb89`）的二次修改版（目前版本：`v2.7.0`）。  
 > 原專案著作權歸 **SergioMarquina**（`Copyright 2024 SergioMarquina`）及原儲存庫貢獻者所有，完整授權條款保留於根目錄 [LICENSE.md](LICENSE.md)（MIT License）。請優先透過上方原版作者主頁支持原作者。
 
 ---
@@ -59,11 +59,11 @@ Kikitan Translator 是一款專為 VRChat 與跨語言語音社交打造的即�
 
 完整按版本排列的技術變更記錄請參閱 [CHANGELOG.md](CHANGELOG.md)。
 
-### 1. PC / VR 零閃爍雙語懸浮窗與 Liquid Glass 介面
-- **PC 單框時間軸聚合與自動捲動**：將「對方」（桌面音訊翻譯）與「我」（麥克風與手動輸入）依時間順序整合在同一個無邊框大圓角霧面卡片中顯示；短句自適應緊湊尺寸，多輪對話自動平滑捲動並搭配頂部 0% 透明漸隱遮罩與右側極簡捲動條。
+### 1. Material Design 3 動態主題介面與 PC / VR 零閃爍雙語懸浮窗
+- **Material Design 3（Material You + Expressive）全介面**：完整遵循 MD3 色調表面層次與彈簧物理微動效，內建 6 套 Material You 動態主題色（紫藤 / 鼠尾草 / 赤陶 / 青瓷 / 櫻緋 / 石板）與暗色/淺色雙模式；配備左側 80px Navigation Rail、可跨頁一鍵啟停監聽的彈簧形變 FAB、Material 水波紋回饋與 7 分區設定中心，於 Windows 10 與 Windows 11 均以原生不透明硬體加速流暢運行零掉幀。
+- **PC 單框時間軸聚合與自動捲動**：將「對方」（桌面音訊翻譯）與「我」（麥克風與手動輸入）依時間順序整合在同一個無邊框純平高對比字幕卡片中顯示；短句自適應緊湊尺寸，多輪對話自動平滑捲動並搭配頂部漸隱遮罩與右側極簡捲動條。
 - **VR Direct3D 11 雙緩衝零閃爍懸浮窗**：SteamVR 懸浮字幕採用原生零依賴 Direct3D 11 雙緩衝離屏 GPU 紋理直傳與固定 `1472×736` 透明畫布底部置中錨定，徹底消除舊版磁碟檔案重載引發的黑屏閃爍與字號跳動，支援預乘 Alpha 抗鋸齒並同步 28 秒對話週期。
-- **全功能懸浮窗自訂**：PC 端支援 6 方位螢幕錨點定位（底部置中/左下/右下/頂部置中/左上/右上）、75%–150% 字號縮放、一鍵即時預覽與清空；停止監聽後立即清空並隱藏懸浮窗。
-- **全主題 Liquid Glass 液態玻璃**：深色/淺色雙主題切換與 `0–100` 玻璃霧面透明度即時調整（`glass_opacity`），無邊框 `WS_POPUP` + Windows 11 DWM Acrylic 合成，消除原生標題列重影與最大化邊緣偏移。
+- **全功能懸浮窗自訂**：PC 端支援 3×2 視覺化螢幕方位錨點選擇（底部置中/左下/右下/頂部置中/左上/右上）、75%–150% 字號縮放、懸浮字幕背景濃度調整、一鍵即時預覽與清空；停止監聽後立即清空並隱藏懸浮窗。
 
 ### 2. 7 套語音辨識（STT）方案與對方多語混聊自動辨識
 支援於 **設定 -> 翻譯服務設定** 中自由選擇語音辨識引擎：

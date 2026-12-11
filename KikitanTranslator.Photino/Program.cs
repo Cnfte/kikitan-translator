@@ -12,10 +12,10 @@ using Velopack.Sources;
 
 public class Program
 {
-    private static int width = 900;
-    private static int height = 600;
-    private static int minWidth = 640;
-    private static int minHeight = 480;
+    private static int width = 1020;
+    private static int height = 660;
+    private static int minWidth = 760;
+    private static int minHeight = 520;
 
     private static double oldRatio;
     private static Rectangle oldWorkArea;
@@ -102,7 +102,7 @@ public class Program
 #endif
             .SetSize(new Size(width, height))
             .SetChromeless(true)
-            .SetTransparent(true)
+            .SetTransparent(false)
             .Center()
             .SetResizable(true)
             .SetLogVerbosity(0)
@@ -168,13 +168,12 @@ public class Program
             if (OperatingSystem.IsWindows())
             {
                 AttachBorderlessFrameSubclass(window.WindowHandle);
-                try { window.SetTransparent(true); } catch { }
-                ApplyWindowsGlassBackdrop(window.WindowHandle);
+                ApplyWindowsFlatWindowFrame(window.WindowHandle);
                 AppConfig.OnUpdate += () =>
                 {
                     if (windowInitialized && !connector.WindowClosing)
                     {
-                        try { ApplyWindowsGlassBackdrop(window.WindowHandle); } catch { }
+                        try { ApplyWindowsFlatWindowFrame(window.WindowHandle); } catch { }
                     }
                 };
             }
@@ -596,55 +595,27 @@ public class Program
         }
     }
 
-    private static void ApplyWindowsGlassBackdrop(IntPtr hwnd)
+    private static void ApplyWindowsFlatWindowFrame(IntPtr hwnd)
     {
         try
         {
-            var margins = new Margins { cxLeftWidth = -1, cxRightWidth = -1, cyTopHeight = -1, cyBottomHeight = -1 };
-            DwmExtendFrameIntoClientArea(hwnd, ref margins);
-
-            int cornerPref = 2; // DWMWCP_ROUND (Windows 11)
-            DwmSetWindowAttribute(hwnd, 33, ref cornerPref, sizeof(int));
-
+            // Sync dark/light immersive frame attribute on Windows 10 & Windows 11
             int darkMode = (AppConfig.ConfigObject?.LightMode ?? false) ? 0 : 1;
             DwmSetWindowAttribute(hwnd, 20, ref darkMode, sizeof(int));
 
-            int backdrop = 3; // DWMSBT_TRANSIENTWINDOW (Acrylic)
-            int hr = DwmSetWindowAttribute(hwnd, 38, ref backdrop, sizeof(int));
-
-            // On Windows 11 build 22621+, DWMWA_SYSTEMBACKDROP_TYPE handles native Acrylic directly.
-            // Only fall back to AccentPolicy on Windows 10 if DWM backdrop is not supported.
-            if (hr != 0)
+            // Pure opaque flat window: never apply DWM Acrylic/Mica or WCA blur on Win10/Win11.
+            if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
             {
-                var policy = new AccentPolicy
-                {
-                    AccentState = 4, // ACCENT_ENABLE_ACRYLICBLURBEHIND
-                    AccentFlags = 2,
-                    GradientColor = 0x01111111
-                };
+                int cornerPref = 2; // DWMWCP_ROUND (native crisp corner on Win11)
+                DwmSetWindowAttribute(hwnd, 33, ref cornerPref, sizeof(int));
 
-                int size = Marshal.SizeOf(policy);
-                IntPtr pPolicy = Marshal.AllocHGlobal(size);
-                try
-                {
-                    Marshal.StructureToPtr(policy, pPolicy, false);
-                    var data = new WindowCompositionAttributeData
-                    {
-                        Attribute = 19, // WCA_ACCENT_POLICY
-                        Data = pPolicy,
-                        SizeOfData = size
-                    };
-                    SetWindowCompositionAttribute(hwnd, ref data);
-                }
-                finally
-                {
-                    Marshal.FreeHGlobal(pPolicy);
-                }
+                int backdrop = 1; // DWMSBT_NONE (pure opaque)
+                DwmSetWindowAttribute(hwnd, 38, ref backdrop, sizeof(int));
             }
         }
         catch (Exception ex)
         {
-            Log.Warning($"[GLASS] Could not apply native glass backdrop: {ex.Message}");
+            Log.Warning($"[WIN] Could not apply flat window frame attributes: {ex.Message}");
         }
     }
 }

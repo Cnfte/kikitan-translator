@@ -1,174 +1,96 @@
 import ReactDOM from "react-dom/client";
 import { ThemeProvider, createTheme } from "@mui/material";
+import "@fontsource/roboto/400.css";
+import "@fontsource/roboto/500.css";
+import "@fontsource/roboto/700.css";
 import App from "./page";
 
 import "./globals.css";
 import { init } from "./util/photino.ts";
+import { applyMd3Theme, getSavedMd3Seed } from "./util/md3Theme.ts";
 
-const minimalistDarkTheme = createTheme({
-  palette: {
-    mode: "dark",
-    primary: {
-      main: "#ffffff",
-      contrastText: "#0a0a0b",
-    },
-    secondary: {
-      main: "#8e8e93",
-      contrastText: "#ffffff",
-    },
-    background: {
-      default: "transparent",
-      paper: "#141417",
-    },
-    text: {
-      primary: "#ededed",
-      secondary: "#8e8e93",
-    },
-    divider: "#26262a",
-    success: {
-      main: "#4ade80",
-      contrastText: "#0a0a0b",
-    },
-    info: {
-      main: "#60a5fa",
-      contrastText: "#0a0a0b",
-    },
-    warning: {
-      main: "#facc15",
-      contrastText: "#0a0a0b",
-    },
-    error: {
-      main: "#f87171",
-      contrastText: "#0a0a0b",
-    },
-  },
-  typography: {
-    fontFamily: '"Geist", "SF Pro Display", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif',
-  },
-  components: {
-    MuiButton: {
-      styleOverrides: {
-        root: {
-          textTransform: "none",
-          fontWeight: 600,
-          borderRadius: 6,
-          boxShadow: "none",
+// Apply saved Material You seed before first paint so there is zero color flash
+applyMd3Theme(getSavedMd3Seed(), false);
+
+const md3MuiTheme = createTheme({
+    palette: {
+        mode: "dark",
+        primary: {
+            main: "#D0BCFF",
+            contrastText: "#381E72",
         },
-        containedPrimary: {
-          backgroundColor: "#ffffff",
-          color: "#0a0a0b",
-          boxShadow: "none",
-          "&:hover": {
-            backgroundColor: "#e4e4e7",
-            boxShadow: "none",
-          },
+        secondary: {
+            main: "#CCC2DC",
+            contrastText: "#332D41",
         },
-        containedSecondary: {
-          backgroundColor: "#1c1c20",
-          color: "#ededed",
-          border: "1px solid #2e2e34",
-          boxShadow: "none",
-          "&:hover": {
-            backgroundColor: "#27272c",
-            boxShadow: "none",
-          },
+        error: {
+            main: "#F2B8B5",
+            contrastText: "#601410",
         },
-        outlined: {
-          borderColor: "#2e2e34",
-          color: "#ededed",
-          "&:hover": {
-            borderColor: "#ffffff",
-            backgroundColor: "rgba(255, 255, 255, 0.04)",
-          },
+        background: {
+            default: "transparent",
+            paper: "#211F26",
         },
-      },
     },
-    MuiCheckbox: {
-      styleOverrides: {
-        root: {
-          color: "#52525b",
-          "&.Mui-checked": {
-            color: "#ffffff",
-          },
+    typography: {
+        fontFamily: '"Roboto", "Microsoft YaHei UI", "Segoe UI", -apple-system, sans-serif',
+        button: {
+            textTransform: "none",
+            fontWeight: 500,
         },
-      },
     },
-    MuiRadio: {
-      styleOverrides: {
-        root: {
-          color: "#52525b",
-          "&.Mui-checked": {
-            color: "#ffffff",
-          },
-        },
-      },
+    shape: {
+        borderRadius: 12,
     },
-    MuiSwitch: {
-      styleOverrides: {
-        switchBase: {
-          color: "#71717a",
-          "&.Mui-checked": {
-            color: "#ffffff",
-            "& + .MuiSwitch-track": {
-              backgroundColor: "#ffffff",
-              opacity: 0.5,
+    components: {
+        MuiButton: {
+            defaultProps: {
+                disableElevation: true,
             },
-          },
+            styleOverrides: {
+                root: {
+                    borderRadius: 9999,
+                    textTransform: "none",
+                    fontWeight: 500,
+                    paddingLeft: 16,
+                    paddingRight: 16,
+                },
+            },
         },
-        track: {
-          backgroundColor: "#2e2e34",
-          opacity: 1,
+        MuiIconButton: {
+            styleOverrides: {
+                root: {
+                    borderRadius: 9999,
+                },
+            },
         },
-      },
+        MuiRadio: {
+            styleOverrides: {
+                root: {
+                    color: "var(--md-sys-color-on-surface-variant)",
+                    "&.Mui-checked": {
+                        color: "var(--md-sys-color-primary)",
+                    },
+                },
+            },
+        },
+        MuiCheckbox: {
+            styleOverrides: {
+                root: {
+                    color: "var(--md-sys-color-on-surface-variant)",
+                    "&.Mui-checked": {
+                        color: "var(--md-sys-color-primary)",
+                    },
+                },
+            },
+        },
     },
-    MuiOutlinedInput: {
-      styleOverrides: {
-        root: {
-          borderRadius: 6,
-          backgroundColor: "#141417",
-          color: "#ededed",
-          "& .MuiOutlinedInput-notchedOutline": {
-            borderColor: "#26262a",
-          },
-          "&:hover .MuiOutlinedInput-notchedOutline": {
-            borderColor: "#44444c",
-          },
-          "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-            borderColor: "#ffffff",
-            borderWidth: 1,
-          },
-        },
-      },
-    },
-    MuiChip: {
-      styleOverrides: {
-        root: {
-          borderRadius: 4,
-          fontWeight: 600,
-          backgroundColor: "#17171a",
-          color: "#d4d4d8",
-          border: "1px solid #26262a",
-        },
-      },
-    },
-    MuiPaper: {
-      styleOverrides: {
-        root: {
-          backgroundColor: "#141417",
-          backgroundImage: "none",
-          border: "1px solid #26262a",
-          boxShadow: "none",
-          borderRadius: 8,
-        },
-      },
-    },
-  },
 });
 
 init();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <ThemeProvider theme={minimalistDarkTheme}>
-    <App />
-  </ThemeProvider>
+    <ThemeProvider theme={md3MuiTheme}>
+        <App />
+    </ThemeProvider>
 );

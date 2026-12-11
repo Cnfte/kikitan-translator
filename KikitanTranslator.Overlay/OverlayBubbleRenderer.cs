@@ -225,52 +225,34 @@ public static class OverlayBubbleRenderer
         var canvas = surface.Canvas;
         canvas.Clear(SKColors.Transparent);
 
-        float cornerRadius = MathF.Min(22f * scale, MathF.Min(cardW, cardH) * 0.40f);
+        float cornerRadius = MathF.Min(10f * scale, MathF.Min(cardW, cardH) * 0.25f);
         // Anchor VR card at bottom-center of the fixed transparent canvas so sentences grow smoothly upward
         int cardLeft = encodePngForVr ? (totalW - cardW) / 2 : marginInt;
         int cardTop = encodePngForVr ? (totalH - marginInt - cardH) : marginInt;
         var cardRect = new SKRect(cardLeft, cardTop, cardLeft + cardW, cardTop + cardH);
         using var rrect = new SKRoundRect(cardRect, cornerRadius, cornerRadius);
 
-        // Soft ambient drop shadow (desktop only)
-        if (!encodePngForVr)
-        {
-            using var shadowPaint = new SKPaint
-            {
-                IsAntialias = true,
-                Color = new SKColor(0, 0, 0, light ? (byte)45 : (byte)110),
-                ImageFilter = SKImageFilter.CreateDropShadowOnly(0f, 3f * scale, 6.5f * scale, 6.5f * scale, new SKColor(0, 0, 0, light ? (byte)55 : (byte)120))
-            };
-            canvas.DrawRoundRect(rrect, shadowPaint);
-        }
-
-        // Translucent card surface calibrated by GlassOpacity
+        // Flat matte card surface calibrated by opacity (no gradients or drop shadows)
         float alphaFactor = Math.Clamp(theme.GlassOpacity, 0, 100) / 100f;
-        byte fillAlpha = (byte)Math.Round(105 + alphaFactor * 140);
-        SKColor fillTop = light ? new SKColor(0xFF, 0xFF, 0xFF, fillAlpha) : new SKColor(0x16, 0x19, 0x22, fillAlpha);
-        SKColor fillBottom = light ? new SKColor(0xF4, 0xF6, 0xFA, fillAlpha) : new SKColor(0x0E, 0x11, 0x18, fillAlpha);
+        byte fillAlpha = (byte)Math.Round(125 + alphaFactor * 125);
+        SKColor flatFill = light ? new SKColor(0xFA, 0xFA, 0xFB, fillAlpha) : new SKColor(0x14, 0x14, 0x18, fillAlpha);
 
         using (var bgPaint = new SKPaint
         {
             IsAntialias = true,
-            Shader = SKShader.CreateLinearGradient(
-                new SKPoint(cardRect.Left, cardRect.Top),
-                new SKPoint(cardRect.Left, cardRect.Bottom),
-                [fillTop, fillBottom],
-                null,
-                SKShaderTileMode.Clamp)
+            Color = flatFill
         })
         {
             canvas.DrawRoundRect(rrect, bgPaint);
         }
 
-        // Subtle rim highlight border
+        // Crisp 1px flat hairline border
         using (var borderPaint = new SKPaint
         {
             IsAntialias = true,
             Style = SKPaintStyle.Stroke,
-            StrokeWidth = 1.25f * scale,
-            Color = light ? new SKColor(0x0F, 0x17, 0x2A, 0x28) : new SKColor(0xFF, 0xFF, 0xFF, 0x3A)
+            StrokeWidth = 1f * scale,
+            Color = light ? new SKColor(0x18, 0x18, 0x1B, 0x26) : new SKColor(0xFF, 0xFF, 0xFF, 0x26)
         })
         {
             canvas.DrawRoundRect(rrect, borderPaint);

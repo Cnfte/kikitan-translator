@@ -1,4 +1,4 @@
-# Kikitan Translator (Liquid Glass Mod)
+# Kikitan Translator (Enhanced Mod)
 
 <div align="center">
 
@@ -18,7 +18,7 @@
 
 > **著作権およびアップストリーム表記 / Copyright & Attribution**
 >
-> 本プロジェクトはオープンソースプロジェクト [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（ベースコミット `768eb89`）を基にした機能拡張フォークです（現行バージョン：`v2.6.3`）。  
+> 本プロジェクトはオープンソースプロジェクト [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（ベースコミット `768eb89`）を基にした機能拡張フォークです（現行バージョン：`v2.7.0`）。  
 > オリジナル版の著作権は **SergioMarquina**（`Copyright 2024 SergioMarquina`）および原リポジトリの貢献者に帰属します（MIT License、詳細は [LICENSE.md](LICENSE.md) を参照）。ぜひ上記の Booth / Buy Me a Coffee より原作者をご支援ください。
 
 ---
@@ -59,11 +59,11 @@ Kikitan Translator は、VRChat や多言語ボイスチャット向けのリア
 
 バージョンごとの詳細な変更履歴は [CHANGELOG.md](CHANGELOG.md) をご覧ください。
 
-### 1. PC / VR ゼロフリッカー二言語オーバーレイ & Liquid Glass UI
-- **PC 単一カード時系列オーバーレイ**：デスクトップ音声（「相手」）と自分のマイク・手動入力（「自分」）を 1 つの枠なしフロストガラスカードに時系列統合。短文ではコンパクト表示、長時間の会話ではスムーズスクロールと上部フェードアウトで視認性を確保します。
+### 1. Material Design 3 UI & PC / VR ゼロフリッカー二言語オーバーレイ
+- **Material Design 3（Material You + Expressive）全面刷新**：MD3 トーナルサーフェス階層とスプリング物理アニメーションを採用し、6 種類の Material You ダイナミックカラー（Violet / Sage / Terracotta / Teal / Rose / Slate）とダーク/ライト切替に対応。80px Navigation Rail、どの画面からでも翻訳をオン/オフできるモーフィング FAB、Material リップル、7 カテゴリ設定センターを備え、Windows 10 / 11 どちらでも軽快なネイティブ不透明描画で動作します。
+- **PC 単一カード時系列オーバーレイ**：デスクトップ音声（「相手」）と自分のマイク・手動入力（「自分」）を 1 つの枠なしフラット高コントラストカードに時系列統合。短文ではコンパクト表示、長時間の会話ではスムーズスクロールと上部フェードアウトで視認性を確保します。
 - **VR Direct3D 11 ダブルバッファ・ゼロフリッカー字幕**：SteamVR オーバーレイを外部依存なしの Direct3D 11 ダブルバッファ GPU テクスチャ直転送（`SetOverlayTexture` + `Flush()`）と固定 `1472×736` 透明キャンバス（下部中央アンカー）へ刷新。従来の PNG ファイル再読込による暗転ちらつきや文字サイズ変動を完全に解消しました。
-- **柔軟なオーバーレイ設定**：6 箇所の画面配置、75%–150% スケール、リアルタイムプレビュー、ワンクリック消去、`PerMonitorV2` 高 DPI 描画に対応。
-- **Liquid Glass デザイン**：ダーク / ライトテーマ切替と `0–100` 透過度調整（`glass_opacity`）、Windows 11 DWM Acrylic 合成を採用。
+- **柔軟なオーバーレイ設定**：3×2 ビジュアル画面アンカー配置、75%–150% スケール、字幕カード背景濃さ調整、リアルタイムプレビュー、ワンクリック消去、`PerMonitorV2` 高 DPI 描画に対応。
 
 ### 2. 7 種類の音声認識（STT）エンジンと相手の多言語自動判定
 **設定 -> 翻訳サービス設定** から利用する音声認識エンジンを自由に選択できます：

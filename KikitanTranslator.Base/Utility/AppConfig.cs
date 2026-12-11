@@ -1207,6 +1207,20 @@ public class ConfigObject : INotifyPropertyChanged
         set { if (_vrFeedbackChimeEnabled != value) { _vrFeedbackChimeEnabled = value; OnPropertyChanged(); } }
     }
 
+    // Window material mode: "solid" (default, Win10 & Win11 safe), "mica" (Win11 22H2+), "acrylic" (Win11 22H2+)
+    [JsonProperty("window_backdrop")] private string _windowBackdrop = "solid";
+
+    [JsonIgnore]
+    public string WindowBackdrop
+    {
+        get => _windowBackdrop is "mica" or "acrylic" ? _windowBackdrop : "solid";
+        set
+        {
+            var next = value is "mica" or "acrylic" ? value : "solid";
+            if (_windowBackdrop != next) { _windowBackdrop = next; OnPropertyChanged(); }
+        }
+    }
+
     /// <summary>
     /// Atomically applies a room/language preset and fires a single PropertyChanged notification
     /// so the audio/translation pipelines only restart once.

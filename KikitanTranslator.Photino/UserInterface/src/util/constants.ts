@@ -88,6 +88,7 @@ export type config = {
     vr_mute_double_tap_toggle?: boolean;
     vr_voice_commands_enabled?: boolean;
     vr_feedback_chime_enabled?: boolean;
+    window_backdrop?: "solid" | "mica" | "acrylic";
 }
 
 export type language_preset = {
@@ -175,7 +176,14 @@ export type app_state = {
     is_appimage: boolean;
     is_muted: boolean;
     ptt_active?: boolean;
+    supports_window_backdrop?: boolean;
 }
+
+export type history_item = {
+    source: string;
+    translation: string;
+    timestamp: number;
+};
 
 export const langSource = [
     {

@@ -1,4 +1,4 @@
-# Kikitan Translator (Liquid Glass Mod)
+# Kikitan Translator (Enhanced Mod)
 
 <div align="center">
 
@@ -18,7 +18,7 @@
 
 > **Copyright & Upstream Attribution**
 >
-> This project is a modified fork of [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator) (upstream base commit `768eb89`, current version: `v2.6.3`).  
+> This project is a modified fork of [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator) (upstream base commit `768eb89`, current version: `v2.7.0`).  
 > Original copyright belongs to **SergioMarquina** (`Copyright 2024 SergioMarquina`) and the upstream contributors under the MIT License — see [LICENSE.md](LICENSE.md). Please support the original author via the Booth / Buy Me a Coffee links above.
 
 ---
@@ -59,11 +59,11 @@ Kikitan Translator is a real-time speech recognition (STT), translation, foreign
 
 See [CHANGELOG.md](CHANGELOG.md) for the complete version-by-version technical changelog.
 
-### 1. Zero-Flicker PC & VR Bilingual Overlays + Liquid Glass UI
-- **Unified Chronological Desktop Overlay**: Combines both incoming desktop audio ("Other") and outgoing microphone/manual input ("Me") into a single borderless frosted card with auto-sizing, smooth scrolling, top-edge alpha feathering, and a minimal scrollbar.
+### 1. Material Design 3 UI & Zero-Flicker PC / VR Bilingual Overlays
+- **Material Design 3 (Material You + Expressive)**: Built on MD3 tonal surface elevation, 6 switchable Material You dynamic color palettes (Violet / Sage / Terracotta / Teal / Rose / Neutral Slate), Dark & Light modes, an 80px Navigation Rail with a spring-morphing listening FAB, Material touch ripples, Framer Motion spring transitions, and a 7-pane Settings center — rendered via lag-free native opaque hardware acceleration on both Windows 10 and Windows 11.
+- **Unified Chronological Desktop Overlay**: Combines both incoming desktop audio ("Other") and outgoing microphone/manual input ("Me") into a single borderless flat high-contrast card with auto-sizing, smooth scrolling, top-edge alpha feathering, and a minimal scrollbar.
 - **Zero-Flicker Direct3D 11 SteamVR Overlay**: Uses a zero-dependency Direct3D 11 double-buffered GPU texture pipeline (`SetOverlayTexture` + `Flush()`) on a fixed `1472x736` transparent canvas anchored at bottom-center — completely eliminating disk PNG reload flicker and font-size jumping, with premultiplied alpha anti-aliasing and synchronized 28-second session auto-hide.
-- **Full Overlay Customization**: 6 screen anchor positions, 75%–150% scale, live preview, instant clear, `PerMonitorV2` high-DPI layout, and an 8-slot lock-free memory-mapped ring buffer.
-- **Liquid Glass Theme**: Dark/Light themes with real-time `0–100` glass opacity (`glass_opacity`), borderless `WS_POPUP`, and Windows 11 DWM Acrylic compositing.
+- **Full Overlay Customization**: Visual 3x2 screen anchor grid, 75%–150% scale, subtitle card background opacity control, live preview, instant clear, `PerMonitorV2` high-DPI layout, and an 8-slot lock-free memory-mapped ring buffer.
 
 ### 2. 7 Speech Recognition (STT) Engines & Multilingual Auto-Detect
 Choose your STT engine in **Settings -> Translation Service**:

@@ -4,6 +4,22 @@
 
 ---
 
+## v2.7.0 (2026-12-11)
+
+### Material Design 3（Material You + Expressive）全界面重写
+- **全新 Material Design 3 设计系统与 6 套 Material You 动态主题色**：
+  - 彻底告别旧版 Liquid Glass / Win10 亚克力拖拽掉帧，全平台统一采用原生不透明硬件加速渲染，并遵循 Google Material Design 3 色彩色阶（`surface` / `surface-container-low..highest` / `primary-container` / `secondary-container` / `tertiary-container`）与 Roboto 字体体系重写全站界面。
+  - 在「通用与外观」新增 **6 套 Material You 动态主题色**（紫藤 Material You、鼠尾草绿、赤陶暖橘、青瓷微光、樱绯玫瑰、极简石板）与暗色/浅色双模式，支持零重启实时平滑切换。
+- **Material 3 Navigation Rail 导航栏 + 弹簧形变 FAB + 全套微交互动效**：
+  - 引入左侧 `80px` 标准 Material 3 Navigation Rail，顶部配备 **可随时启停监听的 Expressive 形变 FAB**（待机 `16px` 方形圆角主色容器 ↔ 监听中弹簧形变为 `28px` 圆形错误色容器并附带呼吸波纹），在工作台、历史记录或设置页均可一键启停。
+  - 全面接入 Framer Motion 弹簧物理动效与 Material Touch Ripple 水波纹反馈：导航栏胶囊指示器与分段按钮支持 `layoutId` 弹性滑动、页面切换支持 MD3 Shared-Axis 过渡、语音监听附带实时 4 柱律动波形、开关（Switch）按 MD3 规范实现旋钮尺寸形变与对勾动效、API 服务商列表支持丝滑高度展开与弹窗弹簧缩放。
+- **WPF 图形安装向导（`KikitanTranslator-Setup`）同步升级至 Material Design 3**：
+  - 安装器界面与主程序全面统一至 Material You 紫藤暗色色阶，替换传统灰色滚动条为极简圆角滚动条，升级为全胶囊触感缩放按钮与步骤胶囊导航，并新增 Shared-Axis 切页过渡、平滑动画进度条与完成页弹簧动效。
+- **7 分区信息架构重组与全画布历史记录**：
+  - 彻底拆分旧版 540 行巨无霸 VRChat 页与错位选项，按使用直觉重组为：**通用与外观**、**语音与翻译引擎**、**API 密钥与服务商（可折叠手风琴列表）**、**外语声传与混音**、**字幕悬浮窗（3×2 可视化屏幕方位网格）**、**VRChat 与控制**、**网络与高级**，支持 `Ctrl + ,` 呼出设置、`Esc` 返回工作台且切页不中断实时翻译。
+
+---
+
 ## v2.6.3 (2026-11-29)
 
 ### 修复与优化

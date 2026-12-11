@@ -46,7 +46,7 @@ public static class DependencyManager
         {
             Id = DependencyId.WebView2,
             Name = "Microsoft Edge WebView2 Runtime",
-            Description = "承载主界面液态玻璃渲染与前端交互（必需）"
+            Description = "承载主界面 Material Design 3 渲染与前端交互（必需）"
         },
         new DependencyItem
         {

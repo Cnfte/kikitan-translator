@@ -9,6 +9,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 
@@ -86,32 +87,32 @@ public sealed class DependencyRowViewModel : INotifyPropertyChanged
         if (Model.IsInstalled)
         {
             StatusText = string.IsNullOrWhiteSpace(Model.InstalledVersion) ? "已安装" : $"已安装 v{Model.InstalledVersion}";
-            IconBg = new SolidColorBrush(Color.FromArgb(0x22, 0x22, 0xC5, 0x5E));
-            IconBrush = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+            IconBg = new SolidColorBrush(Color.FromRgb(0x0F, 0x52, 0x23));
+            IconBrush = new SolidColorBrush(Color.FromRgb(0xC4, 0xEE, 0xD0));
             IconGeometry = CheckGeo;
-            PillBg = new SolidColorBrush(Color.FromArgb(0x1C, 0x22, 0xC5, 0x5E));
-            PillBorder = new SolidColorBrush(Color.FromArgb(0x48, 0x22, 0xC5, 0x5E));
-            PillForeground = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+            PillBg = new SolidColorBrush(Color.FromRgb(0x0F, 0x52, 0x23));
+            PillBorder = new SolidColorBrush(Color.FromArgb(0x44, 0x6D, 0xD5, 0x8C));
+            PillForeground = new SolidColorBrush(Color.FromRgb(0xC4, 0xEE, 0xD0));
         }
         else if (!Model.Required)
         {
             StatusText = "可选 · 声传";
-            IconBg = new SolidColorBrush(Color.FromArgb(0x22, 0x0A, 0x84, 0xFF));
-            IconBrush = new SolidColorBrush(Color.FromRgb(0x60, 0xA5, 0xFA));
+            IconBg = new SolidColorBrush(Color.FromRgb(0x4A, 0x44, 0x58));
+            IconBrush = new SolidColorBrush(Color.FromRgb(0xE8, 0xDE, 0xF8));
             IconGeometry = DownloadGeo;
-            PillBg = new SolidColorBrush(Color.FromArgb(0x1C, 0x0A, 0x84, 0xFF));
-            PillBorder = new SolidColorBrush(Color.FromArgb(0x48, 0x0A, 0x84, 0xFF));
-            PillForeground = new SolidColorBrush(Color.FromRgb(0x60, 0xA5, 0xFA));
+            PillBg = new SolidColorBrush(Color.FromRgb(0x4A, 0x44, 0x58));
+            PillBorder = new SolidColorBrush(Color.FromArgb(0x44, 0xD0, 0xBC, 0xFF));
+            PillForeground = new SolidColorBrush(Color.FromRgb(0xE8, 0xDE, 0xF8));
         }
         else
         {
             StatusText = "缺失 · 必需";
-            IconBg = new SolidColorBrush(Color.FromArgb(0x24, 0xF5, 0x9E, 0x0B));
-            IconBrush = new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24));
+            IconBg = new SolidColorBrush(Color.FromRgb(0x56, 0x3B, 0x00));
+            IconBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xDE, 0xA8));
             IconGeometry = WarnGeo;
-            PillBg = new SolidColorBrush(Color.FromArgb(0x20, 0xF5, 0x9E, 0x0B));
-            PillBorder = new SolidColorBrush(Color.FromArgb(0x50, 0xF5, 0x9E, 0x0B));
-            PillForeground = new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24));
+            PillBg = new SolidColorBrush(Color.FromRgb(0x56, 0x3B, 0x00));
+            PillBorder = new SolidColorBrush(Color.FromArgb(0x55, 0xF5, 0xC3, 0x69));
+            PillForeground = new SolidColorBrush(Color.FromRgb(0xFF, 0xDE, 0xA8));
         }
     }
 
@@ -119,12 +120,12 @@ public sealed class DependencyRowViewModel : INotifyPropertyChanged
     {
         IsInstalling = true;
         StatusText = text;
-        IconBg = new SolidColorBrush(Color.FromArgb(0x26, 0x0A, 0x84, 0xFF));
-        IconBrush = new SolidColorBrush(Color.FromRgb(0x60, 0xA5, 0xFA));
+        IconBg = new SolidColorBrush(Color.FromRgb(0x4F, 0x37, 0x8B));
+        IconBrush = new SolidColorBrush(Color.FromRgb(0xEA, 0xDD, 0xFF));
         IconGeometry = DownloadGeo;
-        PillBg = new SolidColorBrush(Color.FromArgb(0x22, 0x0A, 0x84, 0xFF));
-        PillBorder = new SolidColorBrush(Color.FromArgb(0x55, 0x0A, 0x84, 0xFF));
-        PillForeground = new SolidColorBrush(Color.FromRgb(0x60, 0xA5, 0xFA));
+        PillBg = new SolidColorBrush(Color.FromRgb(0x4F, 0x37, 0x8B));
+        PillBorder = new SolidColorBrush(Color.FromArgb(0x66, 0xD0, 0xBC, 0xFF));
+        PillForeground = new SolidColorBrush(Color.FromRgb(0xEA, 0xDD, 0xFF));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -234,6 +235,19 @@ public partial class MainWindow : Window
         if (!_isBusy && _currentStep == 1) ShowStep(0);
     }
 
+    private static void AnimatePageEnter(FrameworkElement target)
+    {
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var fade = new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(220)) { EasingFunction = ease };
+        target.BeginAnimation(OpacityProperty, fade);
+
+        if (target.RenderTransform is TranslateTransform tt)
+        {
+            var slide = new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease };
+            tt.BeginAnimation(TranslateTransform.YProperty, slide);
+        }
+    }
+
     private void ShowStep(int step)
     {
         _currentStep = step;
@@ -243,54 +257,78 @@ public partial class MainWindow : Window
         PageProgress.Visibility = step == 2 ? Visibility.Visible : Visibility.Collapsed;
         PageFinish.Visibility = step == 3 ? Visibility.Visible : Visibility.Collapsed;
 
+        FrameworkElement activePage = step switch
+        {
+            0 => PageDependencies,
+            1 => PageOptions,
+            2 => PageProgress,
+            _ => PageFinish
+        };
+        AnimatePageEnter(activePage);
+
+        if (step == 3 && FinishIconBadge.RenderTransform is ScaleTransform st)
+        {
+            var spring = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.45 };
+            var pop = new DoubleAnimation(0.55, 1.0, TimeSpan.FromMilliseconds(360)) { EasingFunction = spring };
+            st.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+            st.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+        }
+
+        Border[] pills = [StepPill0, StepPill1, StepPill2, StepPill3];
         Border[] badges = [StepBadge0, StepBadge1, StepBadge2, StepBadge3];
         TextBlock[] nums = [StepNum0, StepNum1, StepNum2, StepNum3];
         System.Windows.Shapes.Path[] checks = [StepCheck0, StepCheck1, StepCheck2, StepCheck3];
         TextBlock[] texts = [StepText0, StepText1, StepText2, StepText3];
         Border[] lines = [StepLine0, StepLine1, StepLine2];
 
-        var blue = (Brush)FindResource("AccentBlue");
-        var green = (Brush)FindResource("AccentGreen");
-        var primary = (Brush)FindResource("TextPrimary");
-        var secondary = (Brush)FindResource("TextSecondary");
-        var mutedBg = new SolidColorBrush(Color.FromRgb(0x25, 0x2C, 0x3E));
-        var borderSubtle = (Brush)FindResource("BorderSubtle");
+        var md3Primary = (Brush)FindResource("Md3Primary");
+        var md3OnPrimary = (Brush)FindResource("Md3OnPrimary");
+        var md3SecContainer = (Brush)FindResource("Md3SecondaryContainer");
+        var md3OnSecContainer = (Brush)FindResource("Md3OnSecondaryContainer");
+        var md3Green = (Brush)FindResource("Md3Green");
+        var md3OnSurface = (Brush)FindResource("Md3OnSurface");
+        var md3OnSurfaceVar = (Brush)FindResource("Md3OnSurfaceVariant");
+        var md3Highest = (Brush)FindResource("Md3SurfaceContainerHighest");
+        var md3OutlineVar = (Brush)FindResource("Md3OutlineVariant");
 
         for (int i = 0; i < 4; i++)
         {
             if (i < step)
             {
-                badges[i].Background = green;
+                pills[i].Background = Brushes.Transparent;
+                badges[i].Background = md3Green;
                 nums[i].Visibility = Visibility.Collapsed;
                 checks[i].Visibility = Visibility.Visible;
-                texts[i].Foreground = primary;
+                texts[i].Foreground = md3OnSurface;
                 texts[i].FontWeight = FontWeights.Medium;
             }
             else if (i == step)
             {
-                badges[i].Background = blue;
+                pills[i].Background = md3SecContainer;
+                badges[i].Background = md3Primary;
                 nums[i].Visibility = Visibility.Visible;
                 checks[i].Visibility = Visibility.Collapsed;
                 nums[i].Text = (i + 1).ToString();
-                nums[i].Foreground = Brushes.White;
-                texts[i].Foreground = primary;
+                nums[i].Foreground = md3OnPrimary;
+                texts[i].Foreground = md3OnSecContainer;
                 texts[i].FontWeight = FontWeights.SemiBold;
             }
             else
             {
-                badges[i].Background = mutedBg;
+                pills[i].Background = Brushes.Transparent;
+                badges[i].Background = md3Highest;
                 nums[i].Visibility = Visibility.Visible;
                 checks[i].Visibility = Visibility.Collapsed;
                 nums[i].Text = (i + 1).ToString();
-                nums[i].Foreground = secondary;
-                texts[i].Foreground = secondary;
+                nums[i].Foreground = md3OnSurfaceVar;
+                texts[i].Foreground = md3OnSurfaceVar;
                 texts[i].FontWeight = FontWeights.Normal;
             }
         }
 
         for (int i = 0; i < 3; i++)
         {
-            lines[i].Background = i < step ? green : borderSubtle;
+            lines[i].Background = i < step ? md3Green : md3OutlineVar;
         }
 
         BtnBack.Visibility = step == 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -350,13 +388,13 @@ public partial class MainWindow : Window
         if (missingCount == 0)
         {
             TxtDepSummary.Text = "所有必需运行库均已就绪，点击右下角「下一步」即可开始安装。";
-            TxtDepSummary.Foreground = new SolidColorBrush(Color.FromRgb(0x4A, 0xDE, 0x80));
+            TxtDepSummary.Foreground = (Brush)FindResource("Md3Green");
             BtnInstallAllDeps.Visibility = Visibility.Collapsed;
         }
         else
         {
             TxtDepSummary.Text = $"检测到 {missingCount} 项必需运行库缺失，建议点击右侧按钮交互式安装。";
-            TxtDepSummary.Foreground = new SolidColorBrush(Color.FromRgb(0xFB, 0xBF, 0x24));
+            TxtDepSummary.Foreground = (Brush)FindResource("Md3Amber");
             BtnInstallAllDeps.Visibility = Visibility.Visible;
         }
 
@@ -697,8 +735,13 @@ public partial class MainWindow : Window
 
     private void SetInstallProgress(int percent, string stage)
     {
-        InstallProgressBar.Value = Math.Clamp(percent, 0, 100);
-        TxtInstallPct.Text = $"{Math.Clamp(percent, 0, 100)}%";
+        int clamped = Math.Clamp(percent, 0, 100);
+        var anim = new DoubleAnimation(clamped, TimeSpan.FromMilliseconds(260))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        InstallProgressBar.BeginAnimation(ProgressBar.ValueProperty, anim);
+        TxtInstallPct.Text = $"{clamped}%";
         TxtInstallStage.Text = stage;
     }
 
@@ -779,7 +822,7 @@ public partial class MainWindow : Window
         async Task RenderToFileAsync(string name)
         {
             UpdateLayout();
-            await Task.Delay(120);
+            await Task.Delay(420);
             var dpi = VisualTreeHelper.GetDpi(this);
             int pxW = (int)Math.Ceiling(ActualWidth * dpi.DpiScaleX);
             int pxH = (int)Math.Ceiling(ActualHeight * dpi.DpiScaleY);

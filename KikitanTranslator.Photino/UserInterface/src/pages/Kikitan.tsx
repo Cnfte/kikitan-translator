@@ -1,21 +1,8 @@
 import * as React from "react";
-
-import {
-    Select,
-    MenuItem,
-    Button,
-    IconButton,
-    Tooltip,
-    CircularProgress,
-    Snackbar,
-    Alert,
-    Slide,
-} from "@mui/material";
-
+import { Select, MenuItem, Tooltip, CircularProgress, ButtonBase } from "@mui/material";
 import {
     PlayArrow as PlayArrowIcon,
     Stop as StopIcon,
-    History as HistoryIcon,
     Close as CloseIcon,
     MicNone as MicIcon,
     Translate as TranslateIcon,
@@ -28,128 +15,81 @@ import {
     GraphicEq as GraphicEqIcon,
     Bolt as BoltIcon,
     Add as AddIcon,
-    DeleteOutline as DeleteIcon,
-    Download as DownloadIcon,
-    Search as SearchIcon,
-    Replay as ReplayIcon,
     VolumeUp as VolumeUpIcon,
     Public as PublicIcon,
     Keyboard as KeyboardIcon,
+    LayersClear as LayersClearIcon,
 } from "@mui/icons-material";
+import { AnimatePresence, motion } from "framer-motion";
 
-import {
-    app_state,
-    langSource,
-    langTo,
-} from "../util/constants";
-
+import { app_state, langSource, langTo } from "../util/constants";
 import { localization } from "../util/localization";
-import { providerLabel } from "../util/providers";
 import {
     applyPreset,
     controlKikitan,
     manualTranslate,
-    registerMicrophoneChangedCallback,
-    registerNotificationCallback,
-    registerRecognitionCallback,
-    setConfig
+    overlayAction,
+    setConfig,
 } from "../util/photino.ts";
+import {
+    AudioWaveBars,
+    MD3_EMPHASIZED_EASE,
+    MD3_SPRING_FAST,
+    MD3_SPRING_SPATIAL,
+    SegmentedControl,
+} from "../components/UiPrimitives";
 
-export default function Kikitan({ state }: { state: app_state }) {
-    const [messageHistory, setMessageHistory] = React.useState<{ source: string, translation: string, timestamp: number }[]>([]);
-    const [detecting, setDetecting] = React.useState(false);
-    const [detection, setDetection] = React.useState<string>("");
-    const [translation, setTranslation] = React.useState<string>("");
-    const [showMessageHistory, setShowMessageHistory] = React.useState(false);
+const STT_NAMES: Record<number, string> = {
+    0: "Microsoft Bing",
+    1: "Groq Whisper",
+    2: "Gemini Live",
+    3: "OpenAI Transcribe",
+    4: "SiliconFlow",
+    5: "Zhipu GLM-ASR",
+    6: "Custom / Local Whisper",
+};
+
+const TRANSLATOR_NAMES: Record<number, string> = {
+    0: "Google Translate",
+    1: "Groq",
+    2: "Gemini",
+    3: "OpenAI",
+    4: "Claude",
+    5: "DeepSeek",
+    6: "Kimi",
+    7: "GLM",
+};
+
+type WorkspaceProps = {
+    state: app_state;
+    detection: string;
+    translation: string;
+    detecting: boolean;
+};
+
+export default function Kikitan({ state, detection, translation, detecting }: WorkspaceProps) {
     const [showQuickPhrases, setShowQuickPhrases] = React.useState(false);
     const [newPhrase, setNewPhrase] = React.useState("");
-    const [historyQuery, setHistoryQuery] = React.useState("");
     const [textInputValue, setTextInputValue] = React.useState("");
     const [copied, setCopied] = React.useState(false);
+    const [swapTurns, setSwapTurns] = React.useState(0);
 
-    const [notification, setNotification] = React.useState<{
-        open: boolean;
-        message: string;
-        severity: "success" | "error" | "warning" | "info";
-    }>({ open: false, message: "", severity: "info" });
+    const lang = state.config.language;
+    const isRunning = state.status === 2;
+    const isBusy = state.status === 1;
+    const quickPhrases = state.config.quick_phrases ?? [];
+    const languagePresets = state.config.language_presets ?? [];
+    const pttEnabled = !!state.config.hotkeys?.ptt_enabled;
+    const pttKey = state.config.hotkeys?.ptt_key || "V";
 
-    const showNotification = (message: string, severity: "success" | "error" | "warning" | "info" = "info") => {
-        switch (message) {
-            case "GROQ_NO_API_KEY":
-                setNotification({ open: true, message: localization.no_api_key_configured_for_groq[state.config.language], severity });
-                break;
-            case "GROQ_INVALID_API_KEY":
-                setNotification({ open: true, message: localization.invalid_api_key_groq[state.config.language], severity });
-                break;
-            case "GEMINI_NO_API_KEY":
-                setNotification({ open: true, message: localization.no_api_key_configured_for_gemini[state.config.language], severity });
-                break;
-            case "GEMINI_INVALID_API_KEY":
-                setNotification({ open: true, message: localization.invalid_api_key_gemini[state.config.language], severity });
-                break;
-            case "SILICONFLOW_NO_API_KEY":
-                setNotification({ open: true, message: localization.stt_missing_siliconflow_key[state.config.language], severity });
-                break;
-            case "CUSTOM_STT_NO_URL":
-                setNotification({ open: true, message: localization.stt_missing_custom_url[state.config.language], severity });
-                break;
-            default: {
-                const apiKeyError = /^([A-Z0-9_]+)_(NO_API_KEY|INVALID_API_KEY)$/.exec(message);
-                if (apiKeyError != null) {
-                    const text = apiKeyError[2] == "NO_API_KEY" ? localization.no_api_key_for : localization.invalid_api_key_for;
-                    setNotification({
-                        open: true,
-                        message: text[state.config.language].replace("{provider}", providerLabel(apiKeyError[1])),
-                        severity
-                    });
-                } else {
-                    setNotification({ open: true, message, severity });
-                }
-                break;
-            }
+    const sttLabel = STT_NAMES[state.config.recognizer] ?? "STT";
+    const translatorLabel = React.useMemo(() => {
+        if (state.config.translator >= 1000) {
+            const custom = (state.config.custom_providers ?? [])[state.config.translator - 1000];
+            return custom?.name || custom?.base_url || "Custom API";
         }
-    };
-
-    React.useEffect(() => {
-        // @ts-ignore
-        registerRecognitionCallback((r: string, t: string, f: boolean) => {
-            if (r.length != 0) setDetection(r);
-            if (t.length != 0) setTranslation(t);
-            setDetecting(!f);
-
-            if (f) {
-                setMessageHistory(prev => {
-                    let copy = [...prev];
-                    if (copy.length >= 100) copy = copy.slice(0, 99);
-                    copy.unshift({
-                        source: r,
-                        translation: t,
-                        timestamp: Date.now()
-                    });
-                    localStorage.setItem("kikitan_history_v1", JSON.stringify(copy));
-                    return copy;
-                });
-            }
-        });
-
-        registerMicrophoneChangedCallback(() => showNotification(localization.microphone_updated[state.config.language], "warning"));
-        registerNotificationCallback((msg: string, level: number) => showNotification(msg, level == 1 ? "warning" : level == 2 ? "error" : level == 3 ? "success" : "info"));
-        controlKikitan(true);
-
-        const saved = localStorage.getItem("kikitan_history_v1") ?? sessionStorage.getItem("history");
-        if (saved != null) {
-            try {
-                setMessageHistory(JSON.parse(saved));
-            } catch (e) {
-                console.error(e);
-            }
-        }
-    }, []);
-
-    const formatTimestamp = (timestamp: number) => {
-        const date = new Date(timestamp);
-        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    };
+        return TRANSLATOR_NAMES[state.config.translator] ?? "Translator";
+    }, [state.config.translator, state.config.custom_providers]);
 
     const handleSendManual = () => {
         if (!textInputValue.trim()) return;
@@ -161,10 +101,8 @@ export default function Kikitan({ state }: { state: app_state }) {
         if (!text) return;
         navigator.clipboard.writeText(text);
         setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        window.setTimeout(() => setCopied(false), 1800);
     };
-
-    const quickPhrases = state.config.quick_phrases ?? [];
 
     const handleAddQuickPhrase = () => {
         const clean = newPhrase.trim();
@@ -176,618 +114,731 @@ export default function Kikitan({ state }: { state: app_state }) {
     };
 
     const handleRemoveQuickPhrase = (phrase: string) => {
-        setConfig("quick_phrases", quickPhrases.filter(p => p !== phrase));
+        setConfig("quick_phrases", quickPhrases.filter((p) => p !== phrase));
     };
 
-    const handleExportHistory = () => {
-        if (messageHistory.length === 0) return;
-        const lines = [...messageHistory]
-            .reverse()
-            .map(item => `[${new Date(item.timestamp).toLocaleString()}]\n原文: ${item.source}\n译文: ${item.translation}\n`);
-        const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `kikitan-history-${new Date().toISOString().slice(0, 10)}.txt`;
-        a.click();
-        URL.revokeObjectURL(url);
+    const handleSwapLanguages = () => {
+        const prev = state.config.source_language;
+        setSwapTurns((t) => t + 1);
+        setConfig("source_language", state.config.target_language);
+        setConfig("target_language", prev);
     };
 
-    const handleClearHistory = () => {
-        setMessageHistory([]);
-        localStorage.removeItem("kikitan_history_v1");
-        sessionStorage.removeItem("history");
-    };
-
-    const filteredHistory = React.useMemo(() => {
-        const q = historyQuery.trim().toLowerCase();
-        if (!q) return messageHistory;
-        return messageHistory.filter(item =>
-            item.source.toLowerCase().includes(q) || item.translation.toLowerCase().includes(q)
-        );
-    }, [messageHistory, historyQuery]);
-
-    const isRunning = state.status === 2;
-    const isBusy = state.status === 1;
-
-    const cleanSelectSx = {
-        height: 32,
-        minWidth: 88,
-        maxWidth: "100%",
-        flexShrink: 1,
-        fontWeight: 600,
+    const compactSelectSx = {
+        height: 34,
+        minWidth: 92,
+        maxWidth: 170,
         fontSize: "0.82rem",
-        color: "var(--text-primary)",
-        bgcolor: "rgba(var(--glass-clear-rgb), 0.08)",
-        borderRadius: "9999px",
-        px: 0.5,
-        "& .MuiSelect-select": { minWidth: "0 !important", overflow: "hidden", textOverflow: "ellipsis" },
-        "& .MuiOutlinedInput-notchedOutline": { border: "1px solid var(--border-glass)" },
-        "&:hover .MuiOutlinedInput-notchedOutline": { border: "1px solid var(--border-glass-strong)" },
-        "&.Mui-focused .MuiOutlinedInput-notchedOutline": { border: "1px solid var(--accent-blue)" },
+        fontWeight: 600,
+        "& .MuiSelect-select": { py: "5px", px: "10px" },
     };
-
-    const languagePresets = state.config.language_presets ?? [];
-    const pttEnabled = !!state.config.hotkeys?.ptt_enabled;
-    const pttKey = state.config.hotkeys?.ptt_key || "V";
 
     return (
-        <div className="flex flex-col flex-1 h-full min-h-0 w-full max-w-full gap-2.5 justify-between select-none font-sans overflow-hidden">
+        <div className="flex flex-col flex-1 h-full min-h-0 w-full px-4 pb-3.5 pt-1 gap-3 select-none overflow-hidden">
+            {/* 1. MD3 Filter Chip Bar: Room Presets + Segmented Mode Switch */}
+            <div className="flex items-center justify-between gap-2.5 shrink-0 min-w-0">
+                <div className="flex items-center gap-2 overflow-x-auto min-w-0 py-0.5">
+                    {languagePresets.map((preset) => {
+                        const isActive =
+                            state.config.active_preset_id === preset.id &&
+                            state.config.source_language === preset.source_language &&
+                            state.config.target_language === preset.target_language &&
+                            !!state.config.desktop_auto_detect === !!preset.desktop_auto_detect;
+                        return (
+                            <ButtonBase
+                                key={preset.id}
+                                onClick={() => applyPreset(preset.id)}
+                                sx={{
+                                    height: 32,
+                                    px: 1.5,
+                                    borderRadius: "10px",
+                                    fontSize: "0.78rem",
+                                    fontWeight: isActive ? 600 : 500,
+                                    whiteSpace: "nowrap",
+                                    flexShrink: 0,
+                                    gap: 0.75,
+                                    border: "1px solid",
+                                    borderColor: isActive
+                                        ? "transparent"
+                                        : "var(--md-sys-color-outline-variant)",
+                                    backgroundColor: isActive
+                                        ? "var(--md-sys-color-secondary-container)"
+                                        : "var(--md-sys-color-surface-container-low)",
+                                    color: isActive
+                                        ? "var(--md-sys-color-on-secondary-container)"
+                                        : "var(--md-sys-color-on-surface-variant)",
+                                    transition: "all 200ms cubic-bezier(0.2, 0, 0, 1)",
+                                }}
+                            >
+                                {isActive && (
+                                    <motion.span
+                                        initial={{ scale: 0 }}
+                                        animate={{ scale: 1 }}
+                                        transition={MD3_SPRING_FAST}
+                                        className="flex"
+                                    >
+                                        <CheckIcon sx={{ fontSize: 15 }} />
+                                    </motion.span>
+                                )}
+                                <span>{preset.name}</span>
+                            </ButtonBase>
+                        );
+                    })}
 
-            {/* 0. Compact Scene Language Presets & Live Mode Indicators */}
-            {(languagePresets.length > 0 || pttEnabled || state.config.desktop_auto_detect) && (
-                <div className="flex items-center justify-between gap-2 shrink-0 min-w-0 px-0.5">
-                    <div className="flex items-center gap-1.5 overflow-x-auto min-w-0 py-0.5">
-                        {languagePresets.map((preset) => {
-                            const isActive =
-                                state.config.active_preset_id === preset.id &&
-                                state.config.source_language === preset.source_language &&
-                                state.config.target_language === preset.target_language &&
-                                !!state.config.desktop_auto_detect === !!preset.desktop_auto_detect;
-                            return (
-                                <button
-                                    key={preset.id}
-                                    type="button"
-                                    onClick={() => applyPreset(preset.id)}
-                                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                                        isActive
-                                            ? "bg-[var(--accent-blue)] text-white font-semibold shadow-sm"
-                                            : "liquid-glass-clear apple-text-secondary hover:apple-text-primary"
-                                    }`}
-                                >
-                                    {preset.name}
-                                </button>
-                            );
-                        })}
-                    </div>
+                    {state.config.desktop_auto_detect && (
+                        <span className="hidden md:inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] text-[12px] font-medium md3-chip-primary whitespace-nowrap shrink-0">
+                            <PublicIcon sx={{ fontSize: 14 }} />
+                            <span>{localization.desktop_auto_badge[lang]}</span>
+                        </span>
+                    )}
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                        {state.config.desktop_auto_detect && (
-                            <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium badge-pastel-blue whitespace-nowrap">
-                                <PublicIcon sx={{ fontSize: 13 }} />
-                                <span>{localization.desktop_auto_badge[state.config.language]}</span>
+                    {pttEnabled && (
+                        <span
+                            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-[10px] text-[12px] font-medium whitespace-nowrap shrink-0 ${
+                                state.ptt_active ? "md3-chip-green font-semibold" : "md3-chip-neutral"
+                            }`}
+                        >
+                            <KeyboardIcon sx={{ fontSize: 14 }} />
+                            <span>
+                                {state.ptt_active
+                                    ? localization.ptt_active_badge[lang]
+                                    : `${localization.ptt_standby_badge[lang]} (${pttKey})`}
                             </span>
-                        )}
-                        {pttEnabled && (
-                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition-all ${
-                                state.ptt_active
-                                    ? "badge-pastel-green font-semibold"
-                                    : "liquid-glass-clear apple-text-secondary"
-                            }`}>
-                                <KeyboardIcon sx={{ fontSize: 13 }} />
-                                <span>
-                                    {state.ptt_active
-                                        ? localization.ptt_active_badge[state.config.language]
-                                        : `${localization.ptt_standby_badge[state.config.language]} (${pttKey})`}
-                                </span>
-                            </span>
-                        )}
-                    </div>
+                        </span>
+                    )}
                 </div>
-            )}
-            
-            {/* 1. Spacious Apple Translate Dual Stage (No nested inner boxes) */}
-            <div data-telemetry="stage-grid" className="grid grid-cols-[minmax(0,1fr),auto,minmax(0,1fr)] gap-2.5 sm:gap-3 items-stretch flex-1 min-h-0 min-w-0">
-                
-                {/* Left Stage: Source Speech Recognition */}
-                <section className="liquid-glass-regular rounded-3xl px-4 py-4 md:px-6 md:py-5 flex flex-col justify-between min-h-0 flex-1 min-w-0">
-                    
-                    {/* Top Row: Source Language & AI Semantic Correction Pill */}
-                    <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className="w-7 h-7 rounded-full liquid-glass-clear flex items-center justify-center apple-text-secondary shrink-0">
-                                <MicIcon sx={{ fontSize: 16 }} />
+
+                <div className="shrink-0">
+                    <SegmentedControl
+                        size="sm"
+                        value={state.config.speech_to_text_only ? "stt" : "translate"}
+                        onChange={(val) => setConfig("speech_to_text_only", val === "stt")}
+                        options={[
+                            {
+                                value: "translate",
+                                label: localization.vr_mode_normal[lang] ?? "语音翻译",
+                                icon: <TranslateIcon sx={{ fontSize: 14 }} />,
+                            },
+                            {
+                                value: "stt",
+                                label: localization.vr_mode_stt_only[lang] ?? "仅转文字",
+                                icon: <GraphicEqIcon sx={{ fontSize: 14 }} />,
+                            },
+                        ]}
+                    />
+                </div>
+            </div>
+
+            {/* 2. Dual-Column Material 3 Tonal Cards Stage */}
+            <div
+                data-telemetry="stage-grid"
+                className="grid grid-cols-[minmax(0,1fr),auto,minmax(0,1fr)] gap-2.5 items-stretch flex-1 min-h-0 min-w-0"
+            >
+                {/* Left MD3 Surface Card: Source Speech */}
+                <section
+                    className="md3-card-filled px-4 py-3.5 md:px-5 md:py-4 flex flex-col justify-between min-h-0 min-w-0 border transition-colors"
+                    style={{
+                        borderColor:
+                            isRunning && detecting
+                                ? "var(--md-sys-color-primary)"
+                                : "var(--md-sys-color-outline-variant)",
+                    }}
+                >
+                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-hairline shrink-0 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                                style={{
+                                    backgroundColor: isRunning
+                                        ? "var(--md-sys-color-primary-container)"
+                                        : "var(--md-sys-color-surface-container-highest)",
+                                    color: isRunning
+                                        ? "var(--md-sys-color-on-primary-container)"
+                                        : "var(--md-sys-color-on-surface-variant)",
+                                }}
+                            >
+                                <MicIcon sx={{ fontSize: 17 }} />
                             </span>
                             <Select
                                 size="small"
-                                sx={cleanSelectSx}
+                                sx={compactSelectSx}
                                 value={state.config.source_language}
                                 onChange={(e) => setConfig("source_language", e.target.value)}
                             >
                                 {langSource.map((element) => (
                                     <MenuItem key={element.code} value={element.code}>
-                                        {element.name[state.config.language]}
+                                        {element.name[lang]}
                                     </MenuItem>
                                 ))}
                             </Select>
                         </div>
 
-                        <Tooltip title={localization.ai_semantic_correction_desc?.[state.config.language] ?? "语音识别后由AI修正同音错字再翻译"}>
-                            <button
+                        <Tooltip title={localization.ai_semantic_correction_desc?.[lang] ?? "语音识别后由 AI 修正错字再翻译"}>
+                            <ButtonBase
                                 onClick={() => setConfig("ai_semantic_correction", !state.config.ai_semantic_correction)}
-                                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
-                                    state.config.ai_semantic_correction
-                                        ? "badge-pastel-blue font-semibold"
-                                        : "liquid-glass-clear apple-text-secondary hover:apple-text-primary"
-                                }`}
+                                sx={{
+                                    height: 30,
+                                    px: 1.5,
+                                    borderRadius: "9999px",
+                                    fontSize: "0.75rem",
+                                    fontWeight: state.config.ai_semantic_correction ? 600 : 500,
+                                    gap: 0.6,
+                                    whiteSpace: "nowrap",
+                                    flexShrink: 0,
+                                    backgroundColor: state.config.ai_semantic_correction
+                                        ? "var(--md-sys-color-tertiary-container)"
+                                        : "var(--md-sys-color-surface-container-high)",
+                                    color: state.config.ai_semantic_correction
+                                        ? "var(--md-sys-color-on-tertiary-container)"
+                                        : "var(--md-sys-color-on-surface-variant)",
+                                    transition: "all 180ms cubic-bezier(0.2, 0, 0, 1)",
+                                }}
                             >
-                                <AutoAwesomeIcon sx={{ fontSize: 13 }} />
-                                <span>{localization.ai_semantic_correction?.[state.config.language] ?? "AI 语义修正"}</span>
-                            </button>
+                                <AutoAwesomeIcon sx={{ fontSize: 14 }} />
+                                <span className="hidden lg:inline">{localization.ai_semantic_correction?.[lang] ?? "AI 修正"}</span>
+                                <span className="lg:hidden">AI 修正</span>
+                            </ButtonBase>
                         </Tooltip>
                     </div>
 
-                    {/* Center Canvas: Generous Typography without Box-inside-Box */}
                     <div className="flex-1 min-h-0 min-w-0 flex flex-col justify-center py-4 overflow-y-auto">
                         {detection ? (
-                            <p className={`w-full min-w-0 text-xl md:text-2xl font-medium tracking-tight leading-relaxed apple-text-primary select-text break-words ${detecting ? "opacity-75" : ""}`}>
+                            <motion.p
+                                key={detection.slice(0, 24)}
+                                initial={{ opacity: 0.65, y: 4 }}
+                                animate={{ opacity: detecting ? 0.78 : 1, y: 0 }}
+                                transition={{ duration: 0.22, ease: MD3_EMPHASIZED_EASE }}
+                                className="w-full text-[20px] md:text-[23px] font-normal tracking-tight leading-relaxed text-p select-text break-words"
+                            >
                                 {detection}
-                            </p>
+                            </motion.p>
                         ) : (
-                            <div className="flex flex-col items-center justify-center text-center gap-2 my-auto">
-                                <div className={`w-11 h-11 rounded-full liquid-glass-clear flex items-center justify-center ${isRunning ? "text-[var(--accent-blue)]" : "apple-text-tertiary"}`}>
-                                    <GraphicEqIcon sx={{ fontSize: 22 }} />
-                                </div>
-                                <p className="text-sm font-medium apple-text-secondary">
-                                    {isRunning ? "正在监听语音输入..." : "当前处于待机状态"}
+                            <div className="flex flex-col items-center justify-center text-center gap-2.5 my-auto">
+                                <motion.div
+                                    animate={isRunning ? { scale: [1, 1.05, 1] } : { scale: 1 }}
+                                    transition={
+                                        isRunning
+                                            ? { duration: 2.2, repeat: Infinity, ease: "easeInOut" }
+                                            : { duration: 0.2 }
+                                    }
+                                    className="w-12 h-12 rounded-2xl flex items-center justify-center"
+                                    style={{
+                                        backgroundColor: isRunning
+                                            ? "var(--md-sys-color-primary-container)"
+                                            : "var(--md-sys-color-surface-container-high)",
+                                        color: isRunning
+                                            ? "var(--md-sys-color-on-primary-container)"
+                                            : "var(--md-sys-color-on-surface-variant)",
+                                    }}
+                                >
+                                    {isRunning ? (
+                                        <AudioWaveBars active={true} height={20} />
+                                    ) : (
+                                        <GraphicEqIcon sx={{ fontSize: 22 }} />
+                                    )}
+                                </motion.div>
+                                <p className="text-[13px] font-medium text-p">
+                                    {isRunning
+                                        ? "正在实时监听语音输入..."
+                                        : state.config.vr_voice_commands_enabled
+                                            ? "语音唤醒待机中（说出「开启翻译」或点击开始）"
+                                            : "当前处于待机状态"}
                                 </p>
-                                <p className="text-xs apple-text-tertiary">
-                                    {localization.recognized_text?.[state.config.language] ?? "语音识别原文将实时显示于此"}
+                                <p className="text-[12px] text-s">
+                                    {localization.recognized_text?.[lang] ?? "语音识别原文将显示于此"}
                                 </p>
                             </div>
                         )}
                     </div>
 
-                    {/* Subtle Caption Footer */}
-                    <div className="flex items-center justify-between gap-2 text-[11px] apple-text-tertiary pt-2 border-t apple-divider shrink-0 min-w-0">
-                        <span className="truncate">{localization.recognized_text?.[state.config.language] ?? "语音识别 (原文)"}</span>
-                        {state.config.ai_semantic_correction && (
-                            <span className="hidden md:inline font-mono text-[10px] text-[var(--accent-blue)] font-medium whitespace-nowrap shrink-0">
-                                STT / AI CORRECTION / TRANSLATE
-                            </span>
-                        )}
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-s pt-2.5 border-t border-hairline shrink-0 min-w-0">
+                        <span className="truncate font-medium">{sttLabel}</span>
+                        <span
+                            className="font-mono text-[10.5px] px-2 py-0.5 rounded-full shrink-0"
+                            style={{
+                                backgroundColor: "var(--md-sys-color-surface-container-high)",
+                                color: "var(--md-sys-color-on-surface-variant)",
+                            }}
+                        >
+                            {detection ? `${detection.length} chars` : "STT"}
+                        </span>
                     </div>
                 </section>
 
-                {/* Center Language Swap Trigger */}
-                <div className="flex flex-col items-center justify-center shrink-0">
-                    <Tooltip title={localization.swap_languages?.[state.config.language] ?? "互换语言"}>
-                        <button
-                            onClick={() => {
-                                const prevSource = state.config.source_language;
-                                setConfig("source_language", state.config.target_language);
-                                setConfig("target_language", prevSource);
-                            }}
-                            className="w-9 h-9 sm:w-10 sm:h-10 rounded-full liquid-glass-regular hover:bg-[var(--accent-blue)] hover:!text-white apple-text-secondary flex items-center justify-center transition-all shadow-sm"
+                {/* Center Animated Swap Tonal IconButton */}
+                <div className="flex items-center justify-center shrink-0">
+                    <Tooltip title={localization.swap_languages?.[lang] ?? "互换语言"}>
+                        <motion.div
+                            whileHover={{ scale: 1.08 }}
+                            whileTap={{ scale: 0.9 }}
+                            transition={MD3_SPRING_FAST}
                         >
-                            <SwapHorizIcon sx={{ fontSize: 19 }} />
-                        </button>
+                            <ButtonBase
+                                onClick={handleSwapLanguages}
+                                sx={{
+                                    width: 40,
+                                    height: 40,
+                                    borderRadius: "9999px",
+                                    backgroundColor: "var(--md-sys-color-secondary-container)",
+                                    color: "var(--md-sys-color-on-secondary-container)",
+                                    boxShadow: "var(--md-sys-elevation-1)",
+                                }}
+                            >
+                                <motion.span
+                                    animate={{ rotate: swapTurns * 180 }}
+                                    transition={MD3_SPRING_SPATIAL}
+                                    className="flex"
+                                >
+                                    <SwapHorizIcon sx={{ fontSize: 20 }} />
+                                </motion.span>
+                            </ButtonBase>
+                        </motion.div>
                     </Tooltip>
                 </div>
 
-                {/* Right Stage: Target Translation Output */}
-                <section className="liquid-glass-regular rounded-3xl px-4 py-4 md:px-6 md:py-5 flex flex-col justify-between min-h-0 flex-1 min-w-0">
-                    
-                    {/* Top Row: Target Language & Copy Action */}
-                    <div className="flex items-center justify-between gap-2 shrink-0 min-w-0">
-                        <div className="flex items-center gap-2 min-w-0 flex-1">
-                            <span className="w-7 h-7 rounded-full liquid-glass-clear flex items-center justify-center apple-text-secondary shrink-0">
-                                <TranslateIcon sx={{ fontSize: 15 }} />
+                {/* Right MD3 Surface Card: Target Translation */}
+                <section
+                    className="md3-card-filled px-4 py-3.5 md:px-5 md:py-4 flex flex-col justify-between min-h-0 min-w-0 border"
+                    style={{ borderColor: "var(--md-sys-color-outline-variant)" }}
+                >
+                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-hairline shrink-0 min-w-0">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                            <span
+                                className="w-8 h-8 rounded-full flex items-center justify-center shrink-0"
+                                style={{
+                                    backgroundColor: "var(--md-sys-color-tertiary-container)",
+                                    color: "var(--md-sys-color-on-tertiary-container)",
+                                }}
+                            >
+                                <TranslateIcon sx={{ fontSize: 17 }} />
                             </span>
                             <Select
                                 size="small"
-                                sx={cleanSelectSx}
+                                sx={compactSelectSx}
                                 value={state.config.target_language}
                                 onChange={(e) => setConfig("target_language", e.target.value)}
                             >
                                 {langTo.map((element) => (
                                     <MenuItem key={element.code} value={element.code}>
-                                        {element.name[state.config.language]}
+                                        {element.name[lang]}
                                     </MenuItem>
                                 ))}
                             </Select>
                         </div>
 
-                        <button
+                        <ButtonBase
                             disabled={!translation}
                             onClick={() => handleCopy(translation)}
-                            className="liquid-glass-clear flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-full text-xs font-medium apple-text-secondary hover:apple-text-primary disabled:opacity-35 whitespace-nowrap shrink-0 transition-all"
+                            sx={{
+                                height: 30,
+                                px: 1.5,
+                                borderRadius: "9999px",
+                                fontSize: "0.75rem",
+                                fontWeight: 500,
+                                gap: 0.6,
+                                opacity: translation ? 1 : 0.38,
+                                backgroundColor: copied
+                                    ? "var(--status-green-container)"
+                                    : "var(--md-sys-color-surface-container-high)",
+                                color: copied
+                                    ? "var(--status-on-green-container)"
+                                    : "var(--md-sys-color-on-surface-variant)",
+                                transition: "all 180ms cubic-bezier(0.2, 0, 0, 1)",
+                            }}
                         >
-                            {copied ? <CheckIcon sx={{ fontSize: 13, color: "var(--accent-green)" }} /> : <ContentCopyIcon sx={{ fontSize: 13 }} />}
+                            {copied ? (
+                                <CheckIcon sx={{ fontSize: 14 }} />
+                            ) : (
+                                <ContentCopyIcon sx={{ fontSize: 14 }} />
+                            )}
                             <span>{copied ? "已复制" : "复制"}</span>
-                        </button>
+                        </ButtonBase>
                     </div>
 
-                    {/* Center Canvas: Translation Output */}
                     <div className="flex-1 min-h-0 min-w-0 flex flex-col justify-center py-4 overflow-y-auto">
                         {state.config.speech_to_text_only ? (
-                            <div className="flex flex-col items-center justify-center text-center gap-2 my-auto max-w-sm mx-auto">
-                                <p className="text-sm font-medium apple-text-secondary">
-                                    {localization.vr_mode_stt_only[state.config.language] ?? "仅语音转文字模式"}
+                            <div className="flex flex-col items-center justify-center text-center gap-1.5 my-auto max-w-xs mx-auto">
+                                <p className="text-[13px] font-medium text-p">
+                                    {localization.vr_mode_stt_only[lang] ?? "仅转文字模式"}
                                 </p>
-                                <p className="text-xs apple-text-tertiary leading-relaxed">
-                                    {localization.translation_disabled[state.config.language]}
+                                <p className="text-[12px] text-s leading-relaxed">
+                                    {localization.translation_disabled[lang]}
                                 </p>
                             </div>
                         ) : translation ? (
-                            <p className="w-full min-w-0 text-xl md:text-2xl font-semibold tracking-tight leading-relaxed apple-text-primary select-text break-words">
+                            <motion.p
+                                key={translation.slice(0, 24)}
+                                initial={{ opacity: 0.65, y: 5 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.24, ease: MD3_EMPHASIZED_EASE }}
+                                className="w-full text-[20px] md:text-[23px] font-medium tracking-tight leading-relaxed text-p select-text break-words"
+                            >
                                 {translation}
-                            </p>
+                            </motion.p>
                         ) : (
-                            <div className="flex flex-col items-center justify-center text-center gap-2 my-auto">
-                                <div className="w-11 h-11 rounded-full liquid-glass-clear flex items-center justify-center apple-text-tertiary">
-                                    <TranslateIcon sx={{ fontSize: 20 }} />
+                            <div className="flex flex-col items-center justify-center text-center gap-2.5 my-auto">
+                                <div
+                                    className="w-12 h-12 rounded-2xl flex items-center justify-center"
+                                    style={{
+                                        backgroundColor: "var(--md-sys-color-surface-container-high)",
+                                        color: "var(--md-sys-color-on-surface-variant)",
+                                    }}
+                                >
+                                    <TranslateIcon sx={{ fontSize: 22 }} />
                                 </div>
-                                <p className="text-sm font-medium apple-text-secondary">
-                                    等待译文输出
-                                </p>
-                                <p className="text-xs apple-text-tertiary">
+                                <p className="text-[13px] font-medium text-p">等待译文输出</p>
+                                <p className="text-[12px] text-s">
                                     译文将自动通过 OSC 同步至 VRChat 聊天框
                                 </p>
                             </div>
                         )}
                     </div>
 
-                    {/* Subtle Caption Footer */}
-                    <div className="flex items-center justify-between gap-2 text-[11px] apple-text-tertiary pt-2 border-t apple-divider shrink-0 min-w-0">
-                        <span className="truncate">{localization.translated_text?.[state.config.language] ?? "翻译结果 (发送至 VRChat)"}</span>
-                        <span className="hidden md:inline font-mono text-[10px] whitespace-nowrap shrink-0">
-                            {state.config.send_to_chatbox ? "OSC CHATBOX SYNCED" : "OSC CHATBOX PAUSED"}
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-s pt-2.5 border-t border-hairline shrink-0 min-w-0">
+                        <span className="truncate font-medium">{translatorLabel}</span>
+                        <span
+                            className="font-mono text-[10.5px] px-2 py-0.5 rounded-full shrink-0"
+                            style={{
+                                backgroundColor: state.config.send_to_chatbox
+                                    ? "var(--md-sys-color-secondary-container)"
+                                    : "var(--md-sys-color-surface-container-high)",
+                                color: state.config.send_to_chatbox
+                                    ? "var(--md-sys-color-on-secondary-container)"
+                                    : "var(--md-sys-color-on-surface-variant)",
+                            }}
+                        >
+                            {state.config.send_to_chatbox
+                                ? `OSC ${state.config.osc_port || 9000}${
+                                      state.config.osc_enable_dual_dispatch && state.config.osc_secondary_port
+                                          ? `+${state.config.osc_secondary_port}`
+                                          : ""
+                                  }`
+                                : "OSC PAUSED"}
                         </span>
                     </div>
                 </section>
             </div>
 
-            {/* 2. Unified Apple Floating Control Dock */}
-            <div data-telemetry="control-dock" className="liquid-glass-regular rounded-2xl px-2.5 sm:px-3.5 py-2 flex items-center gap-2 sm:gap-2.5 shrink-0 min-w-0">
-                
-                {/* Master Start / Stop Capsule Button */}
-                <button
-                    disabled={isBusy}
-                    onClick={() => controlKikitan(state.status == 0)}
-                    className={`h-9 px-3 sm:px-4 rounded-full font-semibold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition-all shrink-0 ${
-                        isRunning
-                            ? "bg-[var(--pill-active-bg)] text-[var(--pill-active-fg)] shadow-sm"
-                            : "bg-[var(--accent-blue)] text-white shadow-sm"
-                    } disabled:opacity-50`}
-                >
-                    {isBusy ? (
-                        <CircularProgress size={14} sx={{ color: "currentColor" }} />
-                    ) : isRunning ? (
-                        <>
-                            <StopIcon sx={{ fontSize: 15 }} />
-                            <span>{localization.stop_listening?.[state.config.language] ?? "停止监听"}</span>
-                        </>
-                    ) : (
-                        <>
-                            <PlayArrowIcon sx={{ fontSize: 16 }} />
-                            <span>{localization.start_listening?.[state.config.language] ?? "开始监听"}</span>
-                        </>
-                    )}
-                </button>
-
-                {/* Compact Microphone Selector */}
-                <Select
-                    size="small"
-                    sx={{
-                        height: 36,
-                        minWidth: { xs: 100, sm: 135 },
-                        maxWidth: { xs: 145, md: 210 },
-                        flexShrink: 1,
-                        fontSize: "0.76rem",
-                        fontWeight: 500,
-                        color: "var(--text-primary)",
-                        bgcolor: "rgba(var(--glass-clear-rgb), 0.08)",
-                        borderRadius: "9999px",
-                        "& .MuiSelect-select": { minWidth: "0 !important", overflow: "hidden", textOverflow: "ellipsis" },
-                        "& .MuiOutlinedInput-notchedOutline": { border: "1px solid var(--border-glass)" },
-                    }}
-                    value={state.config.microphone || ""}
-                    onChange={(e) => setConfig("microphone", e.target.value)}
-                >
-                    {state.microphones.map((mic) => (
-                        <MenuItem key={mic.name} value={mic.name} sx={{ fontSize: "0.78rem" }}>
-                            {(mic.name.includes("(") && mic.name.includes(")"))
-                                ? mic.name.match(/\(([^)]+)\)/)?.[1]
-                                : mic.name}
-                            {mic.default ? ` (${localization.default[state.config.language]})` : ""}
-                        </MenuItem>
-                    ))}
-                </Select>
-
-                {/* Desktop Audio Capture Pill */}
-                <Tooltip title={localization.enable_desktop_capture[state.config.language]}>
-                    <button
-                        disabled={state.is_linux}
-                        onClick={() => setConfig("desktop_translation", !state.config.desktop_translation)}
-                        className={`h-9 px-3 rounded-full flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
-                            state.config.desktop_translation
-                                ? "badge-pastel-blue font-semibold"
-                                : "liquid-glass-clear apple-text-secondary hover:apple-text-primary"
-                        }`}
-                    >
-                        <HeadphonesIcon sx={{ fontSize: 14 }} />
-                        <span className="hidden md:inline">{localization.desktop_audio?.[state.config.language] ?? "桌面音频"}</span>
-                    </button>
-                </Tooltip>
-
-                {/* Foreign Language TTS Quick Toggle Pill */}
-                <Tooltip title={localization.tts_section_title[state.config.language]}>
-                    <button
-                        disabled={state.is_linux}
-                        onClick={() => setConfig("tts_enabled", !state.config.tts_enabled)}
-                        className={`h-9 px-2.5 sm:px-3 rounded-full flex items-center gap-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-all ${
-                            state.config.tts_enabled
-                                ? "badge-pastel-green font-semibold"
-                                : "liquid-glass-clear apple-text-secondary hover:apple-text-primary"
-                        }`}
-                    >
-                        <VolumeUpIcon sx={{ fontSize: 15 }} />
-                        <span className="hidden lg:inline">{localization.tts_short[state.config.language]}</span>
-                    </button>
-                </Tooltip>
-
-                {/* Quick Phrases Drawer (Expandable above dock) */}
-                <div className="relative flex-1 flex items-center min-w-[90px]">
-                    {showQuickPhrases && (
-                        <div className="absolute bottom-12 left-0 right-0 z-40 liquid-glass-sheet rounded-2xl p-3.5 shadow-2xl border border-[var(--border-glass-strong)] flex flex-col gap-2.5">
-                            <div className="flex items-center justify-between">
-                                <span className="text-xs font-semibold apple-text-primary flex items-center gap-1.5">
-                                    <BoltIcon sx={{ fontSize: 15, color: "var(--accent-blue)" }} />
-                                    {localization.quick_phrases[state.config.language]}
-                                </span>
-                                <button
-                                    onClick={() => setShowQuickPhrases(false)}
-                                    className="apple-text-tertiary hover:apple-text-primary p-0.5 rounded-full"
-                                >
-                                    <CloseIcon sx={{ fontSize: 15 }} />
-                                </button>
-                            </div>
-                            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
-                                {quickPhrases.map((phrase, idx) => (
-                                    <div
-                                        key={`${phrase}-${idx}`}
-                                        className="group flex items-center gap-1 rounded-full liquid-glass-well pl-3 pr-1.5 py-1 border border-[var(--border-glass)] hover:border-[var(--accent-blue)] transition-all"
-                                    >
-                                        <button
-                                            onClick={() => {
-                                                manualTranslate(phrase);
-                                                setShowQuickPhrases(false);
-                                            }}
-                                            className="text-xs apple-text-primary hover:text-[var(--accent-blue)] text-left"
-                                        >
-                                            {phrase}
-                                        </button>
-                                        <button
-                                            onClick={() => handleRemoveQuickPhrase(phrase)}
-                                            className="opacity-50 group-hover:opacity-100 apple-text-tertiary hover:text-red-400 p-0.5 rounded-full"
-                                        >
-                                            <CloseIcon sx={{ fontSize: 12 }} />
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                            <div className="flex items-center gap-1.5 pt-1 border-t apple-divider">
-                                <input
-                                    type="text"
-                                    value={newPhrase}
-                                    onChange={(e) => setNewPhrase(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === "Enter") handleAddQuickPhrase(); }}
-                                    placeholder={localization.quick_phrase_placeholder[state.config.language]}
-                                    className="flex-1 bg-transparent text-xs apple-text-primary placeholder:apple-text-tertiary outline-none px-2 py-1"
-                                />
-                                <button
-                                    onClick={handleAddQuickPhrase}
-                                    disabled={!newPhrase.trim()}
-                                    className="h-7 px-2.5 rounded-full bg-[var(--accent-blue)] text-white text-xs font-semibold flex items-center gap-1 disabled:opacity-35"
-                                >
-                                    <AddIcon sx={{ fontSize: 14 }} />
-                                    <span>{localization.glossary_add[state.config.language]}</span>
-                                </button>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Integrated Apple iMessage-Style Input Capsule */}
-                    <div className="w-full flex items-center h-9 rounded-full liquid-glass-well pl-1.5 sm:pl-2 pr-1 gap-1.5 min-w-[90px]">
-                        <Tooltip title={localization.quick_phrases[state.config.language]}>
-                            <button
-                                onClick={() => setShowQuickPhrases(v => !v)}
-                                className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition-all ${
-                                    showQuickPhrases
-                                        ? "bg-[var(--accent-blue)] text-white"
-                                        : "apple-text-secondary hover:apple-text-primary"
-                                }`}
+            {/* 3. MD3 Expressive Two-Row Bottom Command Dock */}
+            <div
+                data-telemetry="control-dock"
+                className="md3-card-filled border border-hairline flex flex-col shrink-0"
+            >
+                {/* Upper Row: Quick Phrases + MD3 Pill Compose Bar */}
+                <div className="relative px-3.5 py-2.5 flex items-center gap-2.5">
+                    <AnimatePresence>
+                        {showQuickPhrases && (
+                            <motion.div
+                                initial={{ opacity: 0, y: 10, scale: 0.97 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, y: 8, scale: 0.97 }}
+                                transition={MD3_SPRING_SPATIAL}
+                                className="absolute bottom-14 left-3 right-3 z-40 md3-dialog p-4 flex flex-col gap-3"
                             >
-                                <BoltIcon sx={{ fontSize: 16 }} />
-                            </button>
-                        </Tooltip>
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[13px] font-semibold text-p flex items-center gap-1.5">
+                                        <BoltIcon sx={{ fontSize: 17, color: "var(--md-sys-color-primary)" }} />
+                                        {localization.quick_phrases[lang]}
+                                    </span>
+                                    <ButtonBase
+                                        onClick={() => setShowQuickPhrases(false)}
+                                        sx={{
+                                            width: 28,
+                                            height: 28,
+                                            borderRadius: "9999px",
+                                            color: "var(--md-sys-color-on-surface-variant)",
+                                        }}
+                                    >
+                                        <CloseIcon sx={{ fontSize: 16 }} />
+                                    </ButtonBase>
+                                </div>
+                                <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto">
+                                    {quickPhrases.map((phrase, idx) => (
+                                        <div
+                                            key={`${phrase}-${idx}`}
+                                            className="group flex items-center gap-1 rounded-full pl-3 pr-2 py-1 border"
+                                            style={{
+                                                backgroundColor: "var(--md-sys-color-surface-container-highest)",
+                                                borderColor: "var(--md-sys-color-outline-variant)",
+                                            }}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    manualTranslate(phrase);
+                                                    setShowQuickPhrases(false);
+                                                }}
+                                                className="text-xs text-p hover:text-[var(--md-sys-color-primary)] text-left cursor-pointer"
+                                            >
+                                                {phrase}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleRemoveQuickPhrase(phrase)}
+                                                className="opacity-60 group-hover:opacity-100 text-s hover:text-[var(--md-sys-color-error)] p-0.5 cursor-pointer"
+                                            >
+                                                <CloseIcon sx={{ fontSize: 13 }} />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="flex items-center gap-2 pt-2 border-t border-hairline">
+                                    <input
+                                        type="text"
+                                        value={newPhrase}
+                                        onChange={(e) => setNewPhrase(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") handleAddQuickPhrase();
+                                        }}
+                                        placeholder={localization.quick_phrase_placeholder[lang]}
+                                        className="flex-1 rounded-full px-3.5 py-2 text-xs text-p placeholder:text-[var(--md-sys-color-outline)] outline-none border focus:border-[var(--md-sys-color-primary)]"
+                                        style={{
+                                            backgroundColor: "var(--md-sys-color-surface-container-lowest)",
+                                            borderColor: "var(--md-sys-color-outline-variant)",
+                                        }}
+                                    />
+                                    <ButtonBase
+                                        onClick={handleAddQuickPhrase}
+                                        disabled={!newPhrase.trim()}
+                                        sx={{
+                                            height: 34,
+                                            px: 2,
+                                            borderRadius: "9999px",
+                                            fontSize: "0.75rem",
+                                            fontWeight: 600,
+                                            gap: 0.5,
+                                            opacity: newPhrase.trim() ? 1 : 0.4,
+                                            backgroundColor: "var(--md-sys-color-primary)",
+                                            color: "var(--md-sys-color-on-primary)",
+                                        }}
+                                    >
+                                        <AddIcon sx={{ fontSize: 15 }} />
+                                        <span>{localization.glossary_add[lang]}</span>
+                                    </ButtonBase>
+                                </div>
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+
+                    <Tooltip title={localization.quick_phrases[lang]}>
+                        <ButtonBase
+                            onClick={() => setShowQuickPhrases((v) => !v)}
+                            sx={{
+                                height: 36,
+                                px: 1.75,
+                                borderRadius: "9999px",
+                                fontSize: "0.78rem",
+                                fontWeight: 500,
+                                gap: 0.75,
+                                flexShrink: 0,
+                                backgroundColor: showQuickPhrases
+                                    ? "var(--md-sys-color-primary-container)"
+                                    : "var(--md-sys-color-surface-container-high)",
+                                color: showQuickPhrases
+                                    ? "var(--md-sys-color-on-primary-container)"
+                                    : "var(--md-sys-color-on-surface-variant)",
+                                transition: "all 180ms cubic-bezier(0.2, 0, 0, 1)",
+                            }}
+                        >
+                            <BoltIcon sx={{ fontSize: 16 }} />
+                            <span className="hidden sm:inline">{localization.quick_phrases[lang]}</span>
+                        </ButtonBase>
+                    </Tooltip>
+
+                    <div
+                        className="flex-1 flex items-center h-9 rounded-full px-3.5 gap-2 min-w-0 border transition-colors focus-within:border-[var(--md-sys-color-primary)]"
+                        style={{
+                            backgroundColor: "var(--md-sys-color-surface-container-highest)",
+                            borderColor: "var(--md-sys-color-outline-variant)",
+                        }}
+                    >
                         <input
                             type="text"
-                            placeholder={localization.type_message_placeholder?.[state.config.language] ?? "输入内容并按 Enter 发送至 VRChat..."}
+                            placeholder={
+                                localization.type_message_placeholder?.[lang] ??
+                                "输入内容并按 Enter 翻译发送至 VRChat..."
+                            }
                             value={textInputValue}
                             onChange={(e) => setTextInputValue(e.target.value)}
                             onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                    handleSendManual();
-                                }
+                                if (e.key === "Enter") handleSendManual();
                             }}
-                            className="flex-1 bg-transparent border-none outline-none text-xs apple-text-primary placeholder:apple-text-tertiary min-w-0"
+                            className="flex-1 bg-transparent border-none outline-none text-[13px] text-p placeholder:text-[var(--md-sys-color-outline)] min-w-0"
                         />
-                        <button
+                        <ButtonBase
                             onClick={handleSendManual}
                             disabled={!textInputValue.trim()}
-                            className="w-7 h-7 rounded-full bg-[var(--accent-blue)] text-white flex items-center justify-center disabled:opacity-30 transition-all shrink-0"
-                            title={localization.send[state.config.language]}
+                            title={localization.send[lang]}
+                            sx={{
+                                width: 28,
+                                height: 28,
+                                borderRadius: "9999px",
+                                flexShrink: 0,
+                                backgroundColor: textInputValue.trim()
+                                    ? "var(--md-sys-color-primary)"
+                                    : "var(--md-sys-color-surface-container-low)",
+                                color: textInputValue.trim()
+                                    ? "var(--md-sys-color-on-primary)"
+                                    : "var(--md-sys-color-on-surface-variant)",
+                                transition: "all 180ms cubic-bezier(0.2, 0, 0, 1)",
+                            }}
                         >
-                            <SendIcon sx={{ fontSize: 15 }} />
-                        </button>
+                            <SendIcon sx={{ fontSize: 16 }} />
+                        </ButtonBase>
                     </div>
                 </div>
 
-                {/* History Sheet Trigger */}
-                <Tooltip title={localization.message_history[state.config.language]}>
-                    <button
-                        onClick={() => setShowMessageHistory(true)}
-                        className="liquid-glass-clear h-9 px-3 rounded-full text-xs font-medium apple-text-secondary hover:apple-text-primary flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all"
-                    >
-                        <HistoryIcon sx={{ fontSize: 16 }} />
-                        <span className="font-mono text-[11px] font-semibold">
-                            {messageHistory.length}
-                        </span>
-                    </button>
-                </Tooltip>
-            </div>
-
-            {/* 3. Message History Sheet Modal */}
-            {showMessageHistory && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center backdrop-blur-md bg-black/40 p-4">
-                    <div className="flex flex-col w-full max-w-[740px] h-[78vh] liquid-glass-sheet rounded-3xl p-6 overflow-hidden">
-                        
-                        <div className="flex items-center justify-between gap-3 pb-3.5 border-b apple-divider">
-                            <div className="flex items-center gap-2">
-                                <HistoryIcon sx={{ fontSize: 19 }} className="apple-text-primary" />
-                                <h2 className="text-base font-semibold apple-text-primary tracking-tight">
-                                    {localization.message_history[state.config.language]}
-                                </h2>
-                                <span className="font-mono text-xs apple-text-tertiary">
-                                    ({filteredHistory.length}/{messageHistory.length})
-                                </span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <div className="flex items-center h-8 rounded-full liquid-glass-well px-3 gap-1.5 w-44 sm:w-56">
-                                    <SearchIcon sx={{ fontSize: 15 }} className="apple-text-tertiary" />
-                                    <input
-                                        type="text"
-                                        value={historyQuery}
-                                        onChange={(e) => setHistoryQuery(e.target.value)}
-                                        placeholder={localization.history_search[state.config.language]}
-                                        className="flex-1 bg-transparent border-none outline-none text-xs apple-text-primary placeholder:apple-text-tertiary min-w-0"
-                                    />
-                                </div>
-                                <IconButton
-                                    onClick={() => setShowMessageHistory(false)}
-                                    size="small"
-                                    sx={{ color: "var(--text-primary)", border: "1px solid var(--border-glass)", borderRadius: "9999px", p: 0.7 }}
-                                >
-                                    <CloseIcon fontSize="small" />
-                                </IconButton>
-                            </div>
-                        </div>
-
-                        <div className="flex-1 overflow-y-auto py-3.5 space-y-2.5">
-                            {filteredHistory.length === 0 ? (
-                                <div className="flex items-center justify-center h-full apple-text-tertiary text-xs">
-                                    {localization.no_history[state.config.language]}
-                                </div>
-                            ) : (
-                                filteredHistory.map((item, index) => (
-                                    <div
-                                        key={`${item.timestamp}-${index}`}
-                                        className="p-4 rounded-2xl liquid-glass-well flex flex-col gap-1.5"
-                                    >
-                                        <div className="flex items-center justify-between text-[11px] font-mono apple-text-tertiary">
-                                            <span>#{filteredHistory.length - index} · {formatTimestamp(item.timestamp)}</span>
-                                            <div className="flex items-center gap-1.5 font-sans">
-                                                <button
-                                                    onClick={() => handleCopy(item.translation || item.source)}
-                                                    className="px-2 py-0.5 rounded-full liquid-glass-clear apple-text-secondary hover:apple-text-primary flex items-center gap-1 text-[11px]"
-                                                >
-                                                    <ContentCopyIcon sx={{ fontSize: 12 }} />
-                                                    <span>复制</span>
-                                                </button>
-                                                <button
-                                                    onClick={() => {
-                                                        manualTranslate(item.source);
-                                                        setShowMessageHistory(false);
-                                                    }}
-                                                    className="px-2 py-0.5 rounded-full badge-pastel-blue flex items-center gap-1 text-[11px] font-medium"
-                                                >
-                                                    <ReplayIcon sx={{ fontSize: 12 }} />
-                                                    <span>{localization.history_resend[state.config.language]}</span>
-                                                </button>
-                                            </div>
-                                        </div>
-                                        <div className="text-xs apple-text-secondary select-text">
-                                            {item.source}
-                                        </div>
-                                        <div className="text-sm font-semibold apple-text-primary pt-1 border-t apple-divider select-text">
-                                            {item.translation}
-                                        </div>
-                                    </div>
-                                ))
-                            )}
-                        </div>
-
-                        <div className="pt-3 border-t apple-divider flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    disabled={messageHistory.length === 0}
-                                    startIcon={<DownloadIcon fontSize="small" />}
-                                    onClick={handleExportHistory}
-                                    sx={{ color: "var(--text-primary)", borderColor: "var(--border-glass-strong)", borderRadius: "9999px", fontSize: "0.75rem", textTransform: "none" }}
-                                >
-                                    {localization.history_export[state.config.language]}
-                                </Button>
-                                <Button
-                                    size="small"
-                                    variant="outlined"
-                                    disabled={messageHistory.length === 0}
-                                    startIcon={<DeleteIcon fontSize="small" />}
-                                    onClick={handleClearHistory}
-                                    sx={{ color: "#f87171", borderColor: "rgba(248,113,113,0.35)", borderRadius: "9999px", fontSize: "0.75rem", textTransform: "none" }}
-                                >
-                                    {localization.history_clear[state.config.language]}
-                                </Button>
-                            </div>
-                            <Button
-                                variant="contained"
-                                onClick={() => setShowMessageHistory(false)}
-                                className="!bg-[var(--accent-blue)] !text-white !font-semibold !px-6 !py-1.5 !rounded-full !text-xs"
+                {/* Lower Row: Morphing Extended Pill Action + Mic + Tonal Audio Chips */}
+                <div className="px-3.5 py-2.5 border-t border-hairline flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <motion.div
+                            animate={{ borderRadius: isRunning ? 14 : 9999 }}
+                            whileTap={isBusy ? undefined : { scale: 0.96 }}
+                            transition={MD3_SPRING_SPATIAL}
+                            style={{
+                                overflow: "hidden",
+                                flexShrink: 0,
+                                backgroundColor: isRunning
+                                    ? "var(--md-sys-color-error-container)"
+                                    : "var(--md-sys-color-primary)",
+                                color: isRunning
+                                    ? "var(--md-sys-color-on-error-container)"
+                                    : "var(--md-sys-color-on-primary)",
+                            }}
+                        >
+                            <ButtonBase
+                                disabled={isBusy}
+                                onClick={() => controlKikitan(state.status === 0)}
+                                sx={{
+                                    height: 36,
+                                    px: 2.25,
+                                    fontSize: "0.8rem",
+                                    fontWeight: 600,
+                                    gap: 0.85,
+                                    whiteSpace: "nowrap",
+                                }}
                             >
-                                {localization.close[state.config.language]}
-                            </Button>
-                        </div>
+                                {isBusy ? (
+                                    <CircularProgress size={14} sx={{ color: "currentColor" }} />
+                                ) : isRunning ? (
+                                    <>
+                                        <StopIcon sx={{ fontSize: 17 }} />
+                                        <span>{localization.stop_listening?.[lang] ?? "停止监听"}</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <PlayArrowIcon sx={{ fontSize: 18 }} />
+                                        <span>{localization.start_listening?.[lang] ?? "开始监听"}</span>
+                                    </>
+                                )}
+                            </ButtonBase>
+                        </motion.div>
+
+                        <Select
+                            size="small"
+                            sx={{
+                                height: 36,
+                                minWidth: 160,
+                                maxWidth: 260,
+                                flex: "0 1 240px",
+                                fontSize: "0.78rem",
+                                "& .MuiSelect-select": { py: "5px", px: "12px" },
+                            }}
+                            value={state.config.microphone || ""}
+                            onChange={(e) => setConfig("microphone", e.target.value)}
+                        >
+                            {state.microphones.map((mic) => (
+                                <MenuItem key={mic.name} value={mic.name} sx={{ fontSize: "0.78rem" }}>
+                                    {mic.name.includes("(") && mic.name.includes(")")
+                                        ? mic.name.match(/\(([^)]+)\)/)?.[1]
+                                        : mic.name}
+                                    {mic.default ? ` (${localization.default[lang]})` : ""}
+                                </MenuItem>
+                            ))}
+                        </Select>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                        <Tooltip title={localization.enable_desktop_capture[lang]}>
+                            <ButtonBase
+                                disabled={state.is_linux}
+                                onClick={() =>
+                                    setConfig("desktop_translation", !state.config.desktop_translation)
+                                }
+                                sx={{
+                                    height: 34,
+                                    px: 1.6,
+                                    borderRadius: "10px",
+                                    fontSize: "0.76rem",
+                                    fontWeight: state.config.desktop_translation ? 600 : 500,
+                                    gap: 0.75,
+                                    whiteSpace: "nowrap",
+                                    border: "1px solid",
+                                    borderColor: state.config.desktop_translation
+                                        ? "transparent"
+                                        : "var(--md-sys-color-outline-variant)",
+                                    backgroundColor: state.config.desktop_translation
+                                        ? "var(--md-sys-color-secondary-container)"
+                                        : "var(--md-sys-color-surface-container-high)",
+                                    color: state.config.desktop_translation
+                                        ? "var(--md-sys-color-on-secondary-container)"
+                                        : "var(--md-sys-color-on-surface-variant)",
+                                    transition: "all 180ms cubic-bezier(0.2, 0, 0, 1)",
+                                }}
+                            >
+                                <HeadphonesIcon sx={{ fontSize: 15 }} />
+                                <span>{localization.desktop_audio?.[lang] ?? "桌面音频"}</span>
+                            </ButtonBase>
+                        </Tooltip>
+
+                        <Tooltip title={localization.tts_section_title[lang]}>
+                            <ButtonBase
+                                disabled={state.is_linux}
+                                onClick={() => setConfig("tts_enabled", !state.config.tts_enabled)}
+                                sx={{
+                                    height: 34,
+                                    px: 1.6,
+                                    borderRadius: "10px",
+                                    fontSize: "0.76rem",
+                                    fontWeight: state.config.tts_enabled ? 600 : 500,
+                                    gap: 0.75,
+                                    whiteSpace: "nowrap",
+                                    border: "1px solid",
+                                    borderColor: state.config.tts_enabled
+                                        ? "transparent"
+                                        : "var(--md-sys-color-outline-variant)",
+                                    backgroundColor: state.config.tts_enabled
+                                        ? "var(--status-green-container)"
+                                        : "var(--md-sys-color-surface-container-high)",
+                                    color: state.config.tts_enabled
+                                        ? "var(--status-on-green-container)"
+                                        : "var(--md-sys-color-on-surface-variant)",
+                                    transition: "all 180ms cubic-bezier(0.2, 0, 0, 1)",
+                                }}
+                            >
+                                <VolumeUpIcon sx={{ fontSize: 16 }} />
+                                <span>{localization.tts_short[lang]}</span>
+                            </ButtonBase>
+                        </Tooltip>
+
+                        <Tooltip title={localization.overlay_clear[lang]}>
+                            <ButtonBase
+                                onClick={() => overlayAction("clear")}
+                                sx={{
+                                    width: 34,
+                                    height: 34,
+                                    borderRadius: "9999px",
+                                    border: "1px solid var(--md-sys-color-outline-variant)",
+                                    backgroundColor: "var(--md-sys-color-surface-container-high)",
+                                    color: "var(--md-sys-color-on-surface-variant)",
+                                }}
+                            >
+                                <LayersClearIcon sx={{ fontSize: 16 }} />
+                            </ButtonBase>
+                        </Tooltip>
                     </div>
                 </div>
-            )}
-
-            {/* Notification Snackbar */}
-            <Snackbar
-                open={notification.open}
-                autoHideDuration={4000}
-                onClose={() => setNotification(prev => ({ ...prev, open: false }))}
-                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-                TransitionComponent={Slide}
-            >
-                <Alert
-                    onClose={() => setNotification(prev => ({ ...prev, open: false }))}
-                    severity={notification.severity}
-                    variant="filled"
-                    sx={{
-                        width: "100%",
-                        bgcolor: "rgba(var(--glass-elevated-rgb), 0.92)",
-                        backdropFilter: "blur(24px)",
-                        color: "var(--text-primary)",
-                        border: "1px solid var(--border-glass-strong)",
-                        borderRadius: "14px"
-                    }}
-                >
-                    {notification.message}
-                </Alert>
-            </Snackbar>
+            </div>
         </div>
     );
 }

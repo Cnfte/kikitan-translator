@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
     <!-- Single source of truth for all Kikitan Translator projects. Auto-bumped by build-release.ps1 -->
-    <Version>2.6.3</Version>
+    <Version>2.7.0</Version>
   </PropertyGroup>
 </Project>

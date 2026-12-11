@@ -250,6 +250,7 @@ public class UpdateConfig(Manager manager) : IHandler
             case "vr_mute_double_tap_toggle":
             case "vr_voice_commands_enabled":
             case "vr_feedback_chime_enabled":
+            case "window_backdrop":
                 TryApplyField(d.Field, d.Value);
                 doNotRestart = true;
 

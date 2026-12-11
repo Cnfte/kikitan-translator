@@ -42,6 +42,7 @@ public class AppState
     [JsonProperty("is_appimage")] public bool IsAppimage;
     [JsonProperty("is_muted")] public bool IsMuted;
     [JsonProperty("ptt_active")] public bool PttActive;
+    [JsonProperty("supports_window_backdrop")] public bool SupportsWindowBackdrop = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
 }
 
 public class RecognitionData

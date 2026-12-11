@@ -3,55 +3,237 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnMainWindowClose">
     <Application.Resources>
-        <!-- Color Palette -->
-        <SolidColorBrush x:Key="BgCanvas" Color="#0F1219" />
-        <SolidColorBrush x:Key="BgHeader" Color="#141824" />
-        <SolidColorBrush x:Key="BgCard" Color="#181D2A" />
-        <SolidColorBrush x:Key="BgCardHover" Color="#1E2434" />
-        <SolidColorBrush x:Key="BgInput" Color="#10131C" />
-        <SolidColorBrush x:Key="BorderSubtle" Color="#262D40" />
-        <SolidColorBrush x:Key="BorderStrong" Color="#37415C" />
-        <SolidColorBrush x:Key="AccentBlue" Color="#0A84FF" />
-        <SolidColorBrush x:Key="AccentBlueHover" Color="#2B95FF" />
-        <SolidColorBrush x:Key="AccentBluePressed" Color="#006DE0" />
-        <SolidColorBrush x:Key="AccentGreen" Color="#22C55E" />
-        <SolidColorBrush x:Key="AccentGreenSoft" Color="#1E22C55E" />
-        <SolidColorBrush x:Key="AccentAmber" Color="#F59E0B" />
-        <SolidColorBrush x:Key="AccentAmberSoft" Color="#22F59E0B" />
-        <SolidColorBrush x:Key="AccentBlueSoft" Color="#220A84FF" />
-        <SolidColorBrush x:Key="TextPrimary" Color="#F3F6FA" />
-        <SolidColorBrush x:Key="TextSecondary" Color="#94A0B8" />
-        <SolidColorBrush x:Key="TextMuted" Color="#6B768E" />
+        <!-- Material Design 3 (Material You Violet Dark) Color Tokens -->
+        <SolidColorBrush x:Key="Md3Surface" Color="#141218" />
+        <SolidColorBrush x:Key="Md3SurfaceContainerLowest" Color="#0F0D13" />
+        <SolidColorBrush x:Key="Md3SurfaceContainerLow" Color="#1D1B20" />
+        <SolidColorBrush x:Key="Md3SurfaceContainer" Color="#211F26" />
+        <SolidColorBrush x:Key="Md3SurfaceContainerHigh" Color="#2B2930" />
+        <SolidColorBrush x:Key="Md3SurfaceContainerHighest" Color="#36343B" />
 
-        <!-- Primary Rounded Button -->
+        <SolidColorBrush x:Key="Md3Primary" Color="#D0BCFF" />
+        <SolidColorBrush x:Key="Md3PrimaryHover" Color="#DFD0FF" />
+        <SolidColorBrush x:Key="Md3PrimaryPressed" Color="#BBA3F7" />
+        <SolidColorBrush x:Key="Md3OnPrimary" Color="#381E72" />
+        <SolidColorBrush x:Key="Md3PrimaryContainer" Color="#4F378B" />
+        <SolidColorBrush x:Key="Md3OnPrimaryContainer" Color="#EADDFF" />
+
+        <SolidColorBrush x:Key="Md3SecondaryContainer" Color="#4A4458" />
+        <SolidColorBrush x:Key="Md3SecondaryContainerHover" Color="#59526A" />
+        <SolidColorBrush x:Key="Md3SecondaryContainerPressed" Color="#3E384B" />
+        <SolidColorBrush x:Key="Md3OnSecondaryContainer" Color="#E8DEF8" />
+
+        <SolidColorBrush x:Key="Md3Tertiary" Color="#EFB8C8" />
+        <SolidColorBrush x:Key="Md3TertiaryContainer" Color="#633B48" />
+        <SolidColorBrush x:Key="Md3OnTertiaryContainer" Color="#FFD8E4" />
+
+        <SolidColorBrush x:Key="Md3OnSurface" Color="#E6E0E9" />
+        <SolidColorBrush x:Key="Md3OnSurfaceVariant" Color="#CAC4D0" />
+        <SolidColorBrush x:Key="Md3Outline" Color="#938F99" />
+        <SolidColorBrush x:Key="Md3OutlineVariant" Color="#49454F" />
+
+        <!-- Harmonized Semantic Status Tokens -->
+        <SolidColorBrush x:Key="Md3Green" Color="#6DD58C" />
+        <SolidColorBrush x:Key="Md3GreenHover" Color="#84DF9F" />
+        <SolidColorBrush x:Key="Md3GreenPressed" Color="#56BE75" />
+        <SolidColorBrush x:Key="Md3OnGreen" Color="#072711" />
+        <SolidColorBrush x:Key="Md3GreenContainer" Color="#0F5223" />
+        <SolidColorBrush x:Key="Md3OnGreenContainer" Color="#C4EED0" />
+
+        <SolidColorBrush x:Key="Md3Amber" Color="#F5C369" />
+        <SolidColorBrush x:Key="Md3AmberContainer" Color="#563B00" />
+        <SolidColorBrush x:Key="Md3OnAmberContainer" Color="#FFDEA8" />
+
+        <!-- Legacy Alias Bridges -->
+        <SolidColorBrush x:Key="BgCanvas" Color="#141218" />
+        <SolidColorBrush x:Key="BgHeader" Color="#211F26" />
+        <SolidColorBrush x:Key="BgCard" Color="#1D1B20" />
+        <SolidColorBrush x:Key="BgInput" Color="#2B2930" />
+        <SolidColorBrush x:Key="BorderSubtle" Color="#49454F" />
+        <SolidColorBrush x:Key="BorderStrong" Color="#938F99" />
+        <SolidColorBrush x:Key="AccentBlue" Color="#D0BCFF" />
+        <SolidColorBrush x:Key="AccentGreen" Color="#6DD58C" />
+        <SolidColorBrush x:Key="AccentAmber" Color="#F5C369" />
+        <SolidColorBrush x:Key="TextPrimary" Color="#E6E0E9" />
+        <SolidColorBrush x:Key="TextSecondary" Color="#CAC4D0" />
+        <SolidColorBrush x:Key="TextMuted" Color="#938F99" />
+
+        <!-- Minimal MD3 Pill ScrollBar -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="MinWidth" Value="8" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent" Margin="2,4,0,4">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="ThumbBd"
+                                                        Background="{StaticResource Md3OutlineVariant}"
+                                                        CornerRadius="3"
+                                                        Width="6"
+                                                        HorizontalAlignment="Right" />
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbBd" Property="Background" Value="{StaticResource Md3Outline}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="ThumbBd" Property="Background" Value="{StaticResource Md3Primary}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- MD3 Filled Pill Primary Button with Tactile Press Scale -->
         <Style x:Key="PrimaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="{StaticResource AccentBlue}" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
+            <Setter Property="Background" Value="{StaticResource Md3Primary}" />
+            <Setter Property="Foreground" Value="{StaticResource Md3OnPrimary}" />
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
             <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="22,0" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="RenderTransform">
+                <Setter.Value>
+                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="20"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Md3PrimaryHover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Md3PrimaryPressed}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="0:0:0.09" />
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="0:0:0.09" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.14" />
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.14" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.38" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- MD3 Success Finish Pill Button -->
+        <Style x:Key="SuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+            <Setter Property="Background" Value="{StaticResource Md3Green}" />
+            <Setter Property="Foreground" Value="{StaticResource Md3OnGreen}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="20"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Md3GreenHover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Md3GreenPressed}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.38" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- MD3 Filled Tonal Pill Button -->
+        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="{StaticResource Md3SecondaryContainer}" />
+            <Setter Property="Foreground" Value="{StaticResource Md3OnSecondaryContainer}" />
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+            <Setter Property="FontSize" Value="12.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Padding" Value="18,0" />
             <Setter Property="Height" Value="38" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+            <Setter Property="RenderTransform">
+                <Setter.Value>
+                    <ScaleTransform ScaleX="1" ScaleY="1" />
+                </Setter.Value>
+            </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd"
                                 Background="{TemplateBinding Background}"
-                                CornerRadius="9"
+                                CornerRadius="19"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBlueHover}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Md3SecondaryContainerHover}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBluePressed}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Md3SecondaryContainerPressed}" />
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="0.96" Duration="0:0:0.09" />
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="0.96" Duration="0:0:0.09" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                                <Trigger.ExitActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleX)" To="1" Duration="0:0:0.14" />
+                                            <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(ScaleTransform.ScaleY)" To="1" Duration="0:0:0.14" />
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.ExitActions>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.38" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -59,47 +241,18 @@
             </Setter>
         </Style>
 
-        <!-- Emerald Finish Button -->
-        <Style x:Key="SuccessButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
-            <Setter Property="Background" Value="#16A34A" />
-            <Setter Property="Foreground" Value="#FFFFFF" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="9"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#22C55E" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#15803D" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
-        <!-- Secondary Rounded Button -->
-        <Style x:Key="SecondaryButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#1C2232" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
-            <Setter Property="FontSize" Value="12.5" />
-            <Setter Property="FontWeight" Value="Medium" />
-            <Setter Property="Padding" Value="14,0" />
-            <Setter Property="Height" Value="36" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderStrong}" />
+        <!-- MD3 Outlined Pill Button (Cancel / Back) -->
+        <Style x:Key="OutlinedButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource Md3Primary}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Md3Outline}" />
             <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="18,0" />
+            <Setter Property="Height" Value="38" />
+            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
@@ -107,19 +260,19 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9"
+                                CornerRadius="19"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#252D42" />
+                                <Setter TargetName="Bd" Property="Background" Value="#18D0BCFF" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#171C29" />
+                                <Setter TargetName="Bd" Property="Background" Value="#28D0BCFF" />
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.38" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -127,31 +280,31 @@
             </Setter>
         </Style>
 
-        <!-- Compact Inline Action Button -->
+        <!-- Compact Inline Action Pill Button -->
         <Style x:Key="MiniActionButtonStyle" TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
             <Setter Property="Height" Value="30" />
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="Padding" Value="12,0" />
+            <Setter Property="Padding" Value="14,0" />
         </Style>
 
-        <!-- Window Caption Button -->
+        <!-- Window Caption IconButton -->
         <Style x:Key="CaptionButtonStyle" TargetType="Button">
-            <Setter Property="Width" Value="42" />
-            <Setter Property="Height" Value="34" />
+            <Setter Property="Width" Value="38" />
+            <Setter Property="Height" Value="38" />
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="Foreground" Value="{StaticResource Md3OnSurfaceVariant}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="19">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#262E42" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="#18E6E0E9" />
+                                <Setter Property="Foreground" Value="{StaticResource Md3OnSurface}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -163,13 +316,13 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="19">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#DC2626" />
-                                <Setter Property="Foreground" Value="#FFFFFF" />
+                                <Setter TargetName="Bd" Property="Background" Value="#8C1D18" />
+                                <Setter Property="Foreground" Value="#F9DEDC" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -177,17 +330,17 @@
             </Setter>
         </Style>
 
-        <!-- Modern Dark TextBox -->
+        <!-- MD3 Outlined TextBox -->
         <Style x:Key="ModernTextBoxStyle" TargetType="TextBox">
-            <Setter Property="Background" Value="{StaticResource BgInput}" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-            <Setter Property="CaretBrush" Value="{StaticResource AccentBlue}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderStrong}" />
+            <Setter Property="Background" Value="{StaticResource Md3SurfaceContainerHighest}" />
+            <Setter Property="Foreground" Value="{StaticResource Md3OnSurface}" />
+            <Setter Property="CaretBrush" Value="{StaticResource Md3Primary}" />
+            <Setter Property="BorderBrush" Value="{StaticResource Md3OutlineVariant}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="FontFamily" Value="Consolas, Microsoft YaHei UI" />
             <Setter Property="FontSize" Value="13" />
-            <Setter Property="Padding" Value="12,0" />
-            <Setter Property="Height" Value="38" />
+            <Setter Property="Padding" Value="14,0" />
+            <Setter Property="Height" Value="42" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
                 <Setter.Value>
@@ -196,12 +349,16 @@
                                 Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="9">
+                                CornerRadius="12">
                             <ScrollViewer x:Name="PART_ContentHost" Margin="2,0" VerticalAlignment="Center" />
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Md3Outline}" />
+                            </Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentBlue}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource Md3Primary}" />
+                                <Setter TargetName="Bd" Property="BorderThickness" Value="1.8" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -209,11 +366,11 @@
             </Setter>
         </Style>
 
-        <!-- Modern CheckBox -->
+        <!-- MD3 Rounded CheckBox -->
         <Style x:Key="ModernCheckBoxStyle" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-            <Setter Property="FontFamily" Value="Microsoft YaHei UI" />
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="{StaticResource Md3OnSurface}" />
+            <Setter Property="FontFamily" Value="Segoe UI, Microsoft YaHei UI" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Template">
@@ -221,19 +378,19 @@
                     <ControlTemplate TargetType="CheckBox">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Border x:Name="Box"
-                                    Width="18" Height="18"
-                                    CornerRadius="5"
-                                    Background="{StaticResource BgInput}"
-                                    BorderBrush="{StaticResource BorderStrong}"
-                                    BorderThickness="1.5"
-                                    Margin="0,0,10,0">
+                                    Width="20" Height="20"
+                                    CornerRadius="6"
+                                    Background="Transparent"
+                                    BorderBrush="{StaticResource Md3Outline}"
+                                    BorderThickness="2"
+                                    Margin="0,0,12,0">
                                 <Path x:Name="CheckMark"
-                                      Data="M 0,3.8 L 3.3,7.1 L 9.6,0.4"
-                                      Width="10" Height="8"
+                                      Data="M 0,4.2 L 3.5,7.8 L 10.4,0.4"
+                                      Width="11" Height="8.5"
                                       HorizontalAlignment="Center"
                                       VerticalAlignment="Center"
-                                      Stroke="#FFFFFF"
-                                      StrokeThickness="2"
+                                      Stroke="{StaticResource Md3OnPrimary}"
+                                      StrokeThickness="2.2"
                                       StrokeStartLineCap="Round"
                                       StrokeEndLineCap="Round"
                                       StrokeLineJoin="Round"
@@ -243,12 +400,12 @@
                         </StackPanel>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{StaticResource AccentBlue}" />
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBlue}" />
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource Md3Primary}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Md3Primary}" />
                                 <Setter TargetName="CheckMark" Property="Visibility" Value="Visible" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource AccentBlueHover}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource Md3PrimaryHover}" />
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -256,23 +413,17 @@
             </Setter>
         </Style>
 
-        <!-- Modern Rounded ProgressBar -->
+        <!-- MD3 Expressive Linear Progress Indicator -->
         <Style x:Key="ModernProgressBarStyle" TargetType="ProgressBar">
-            <Setter Property="Height" Value="8" />
-            <Setter Property="Background" Value="#202638" />
+            <Setter Property="Height" Value="10" />
+            <Setter Property="Background" Value="{StaticResource Md3SurfaceContainerHighest}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ProgressBar">
                         <Grid>
-                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="4" />
-                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="4">
-                                <Border.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                        <GradientStop Color="#0A84FF" Offset="0" />
-                                        <GradientStop Color="#38BDF8" Offset="1" />
-                                    </LinearGradientBrush>
-                                </Border.Background>
-                            </Border>
+                            <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="5" />
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="5"
+                                    Background="{StaticResource Md3Primary}" />
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>

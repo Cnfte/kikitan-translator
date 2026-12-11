@@ -18,7 +18,7 @@
 
 > **Copyright & Upstream Attribution**
 >
-> This project is a modified fork of [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator) (upstream base commit `768eb89`, current version: `v2.7.0`).  
+> This project is a modified fork of [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator) (upstream base commit `768eb89`, current version: `v2.7.1`).  
 > Original copyright belongs to **SergioMarquina** (`Copyright 2024 SergioMarquina`) and the upstream contributors under the MIT License — see [LICENSE.md](LICENSE.md). Please support the original author via the Booth / Buy Me a Coffee links above.
 
 ---

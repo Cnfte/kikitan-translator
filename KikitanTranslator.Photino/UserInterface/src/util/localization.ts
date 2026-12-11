@@ -1656,4 +1656,28 @@ export const localization = {
         cn: "打开新手引导",
         kr: "시작 가이드 열기",
     },
+    desktop_auto_chunk: {
+        en: "Desktop Auto-Clause Chunked Translation",
+        jp: "デスクトップ音声の自動分節・逐次翻訳",
+        cn: "桌面翻译自动分句截断翻译",
+        kr: "데스크톱 음성 자동 절 분할 번역",
+    },
+    desktop_auto_chunk_desc: {
+        en: "Automatically slices long unbroken desktop speech into clauses and translates in the background without pausing audio capture or STT/TTS.",
+        jp: "相手の長い連続発話を自動で文節区切りし、音声認識や TTS を止めずにバックグラウンドで逐次翻訳します。",
+        cn: "防止对方一口气说长难句卡住字幕：按标点与最大时长自动截断已说完的分句并在后台逐段翻译，截断期间音频监听、识别与 TTS 持续运行不中断。",
+        kr: "상대방의 긴 연속 발화를 자동으로 절 단위로 나누어 오디오 인식과 TTS 중단 없이 백그라운드에서 번역합니다.",
+    },
+    desktop_chunk_max_seconds: {
+        en: "Max Continuous Speech Chunk (VAD STT)",
+        jp: "連続発話の最大チャンク秒数 (VAD STT)",
+        cn: "长句最大滚动截断时长（VAD 语音引擎）",
+        kr: "연속 발화 최대 분할 길이 (VAD STT)",
+    },
+    desktop_chunk_max_seconds_desc: {
+        en: "For Groq / OpenAI / SiliconFlow / Local Whisper: automatically dispatches an overlapping audio chunk once continuous speech reaches this duration.",
+        jp: "Groq / OpenAI / SiliconFlow / ローカル Whisper 向け：連続発話がこの秒数に達すると 0.25 秒オーバーラップを保って自動分割送信します。",
+        cn: "针对 Groq / OpenAI / 硅基流动 / 本地 Whisper 等分段引擎：对方连续说话超过此秒数时，在自然换气停顿处保留 0.25 秒重叠滚动截断识别，不漏字不断麦。",
+        kr: "Groq / OpenAI / SiliconFlow / 로컬 Whisper용: 연속 발화가 이 시간에 도달하면 0.25초 중첩을 유지하며 자동 분할 전송합니다.",
+    },
 };

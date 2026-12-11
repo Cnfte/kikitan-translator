@@ -4,6 +4,7 @@ import { app_state, langSource, langTo } from "../../util/constants";
 import { localization } from "../../util/localization";
 import { openURL, setConfig } from "../../util/photino";
 import {
+    Md3Slider,
     SectionNotice,
     SettingsRow,
     SettingsSection,
@@ -257,6 +258,38 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
                         />
                     }
                 />
+
+                <SettingsRow
+                    label={localization.desktop_auto_chunk[lang]}
+                    description={localization.desktop_auto_chunk_desc[lang]}
+                    control={
+                        <SwitchControl
+                            checked={state.config.desktop_auto_chunk ?? true}
+                            onChange={(val) => setConfig("desktop_auto_chunk", val)}
+                        />
+                    }
+                />
+
+                {(state.config.desktop_auto_chunk ?? true) && (
+                    <SettingsRow
+                        label={localization.desktop_chunk_max_seconds[lang]}
+                        description={localization.desktop_chunk_max_seconds_desc[lang]}
+                        control={
+                            <div className="flex items-center gap-3 w-48">
+                                <Md3Slider
+                                    min={3}
+                                    max={15}
+                                    step={1}
+                                    value={state.config.desktop_chunk_max_seconds ?? 6}
+                                    onChange={(val) => setConfig("desktop_chunk_max_seconds", val)}
+                                />
+                                <span className="font-mono text-xs font-semibold text-p w-9 text-right">
+                                    {state.config.desktop_chunk_max_seconds ?? 6}s
+                                </span>
+                            </div>
+                        }
+                    />
+                )}
 
                 {state.config.desktop_auto_detect &&
                     state.config.recognizer === 0 &&

@@ -25,6 +25,7 @@ public class GroqRecognizer : IAutoDetectLanguageRecognizer
 
     private readonly Queue<(float[] samples, bool speech)> _frameQueue = new();
     private readonly SemaphoreSlim _processingSemaphore = new(1, 1);
+    private readonly SemaphoreSlim _emitOrderGate = new(1, 1);
 
     private string _language = "";
     private volatile string? _lastDetectedLanguage;
@@ -141,6 +142,24 @@ public class GroqRecognizer : IAutoDetectLanguageRecognizer
             }
             
             _speechBuffer.AddRange(samples);
+
+            // Non-blocking rolling audio chunking for continuous desktop speech:
+            // slices and transcribes completed chunks while keeping capture & collection active.
+            if (_capture is Loopback && AppConfig.ConfigObject.DesktopAutoChunk)
+            {
+                uint sr = _capture.GetSampleRate();
+                int maxSamples = (int)(sr * Math.Clamp(AppConfig.ConfigObject.DesktopChunkMaxSeconds, 3, 15));
+                int softSamples = (int)(maxSamples * 0.70);
+                if (_speechBuffer.Count >= maxSamples ||
+                    (_speechBuffer.Count >= softSamples && ComputeRms(samples) < 0.015f))
+                {
+                    var chunk = _speechBuffer.ToArray();
+                    int overlap = Math.Min((int)(sr * 0.25), _speechBuffer.Count);
+                    _speechBuffer.RemoveRange(0, _speechBuffer.Count - overlap);
+                    Log.Information($"[GROQ] Desktop rolling chunk dispatched (non-blocking): samples={chunk.Length}, overlapKept={overlap}");
+                    _ = TranscribeOrderedAsync(chunk, sr);
+                }
+            }
         }
         else if (_isCollectingSpeech)
         {
@@ -154,7 +173,28 @@ public class GroqRecognizer : IAutoDetectLanguageRecognizer
                 Log.Debug($"[GROQ] Speech discarded: samples={audio.Length}, minimumSamples=3840, capture={_capture.GetType().Name}");
                 return;
             }
-            TranscribeAsync(audio, _capture.GetSampleRate());
+            _ = TranscribeOrderedAsync(audio, _capture.GetSampleRate());
+        }
+    }
+
+    private static float ComputeRms(float[] samples)
+    {
+        if (samples.Length == 0) return 0f;
+        double sum = 0;
+        for (int i = 0; i < samples.Length; i++) sum += samples[i] * samples[i];
+        return (float)Math.Sqrt(sum / samples.Length);
+    }
+
+    private async Task TranscribeOrderedAsync(float[] samples, uint sampleRate)
+    {
+        await _emitOrderGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await TranscribeAsync(samples, sampleRate).ConfigureAwait(false);
+        }
+        finally
+        {
+            _emitOrderGate.Release();
         }
     }
 
@@ -294,6 +334,7 @@ public class GroqRecognizer : IAutoDetectLanguageRecognizer
         _capture.OnDataReceived -= OnDataReceived;
         _httpClient.Dispose();
         _processingSemaphore.Dispose();
+        _emitOrderGate.Dispose();
         GC.SuppressFinalize(this);
     }
 }

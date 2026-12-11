@@ -775,7 +775,7 @@ public class ConfigObject : INotifyPropertyChanged
         }
     }
 
-    [JsonProperty("proxies")] private List<ProxyConfig> _proxies = [];
+    [JsonProperty("proxies", ObjectCreationHandling = ObjectCreationHandling.Replace)] private List<ProxyConfig> _proxies = [];
 
     [JsonIgnore]
     public List<ProxyConfig> Proxies
@@ -856,7 +856,7 @@ public class ConfigObject : INotifyPropertyChanged
         }
     }
 
-    [JsonProperty("quick_phrases")] private List<string> _quickPhrases =
+    [JsonProperty("quick_phrases", ObjectCreationHandling = ObjectCreationHandling.Replace)] private List<string> _quickPhrases =
     [
         "你好！很高兴认识你",
         "稍等我一下，马上回来",
@@ -873,7 +873,7 @@ public class ConfigObject : INotifyPropertyChanged
         set { _quickPhrases = value ?? []; OnPropertyChanged(); }
     }
 
-    [JsonProperty("custom_glossary")] private List<GlossaryEntry> _customGlossary = [];
+    [JsonProperty("custom_glossary", ObjectCreationHandling = ObjectCreationHandling.Replace)] private List<GlossaryEntry> _customGlossary = [];
 
     [JsonIgnore]
     public List<GlossaryEntry> CustomGlossary
@@ -883,7 +883,7 @@ public class ConfigObject : INotifyPropertyChanged
     }
 
     // --- Feature #2: Language / Room Presets ---
-    [JsonProperty("language_presets")] private List<LanguagePreset> _languagePresets =
+    [JsonProperty("language_presets", ObjectCreationHandling = ObjectCreationHandling.Replace)] private List<LanguagePreset> _languagePresets =
     [
         new LanguagePreset { Id = "en-room", Name = "英语房", SourceLanguage = "zh", TargetLanguage = "en", DesktopAutoDetect = false, TtsVoice = "auto" },
         new LanguagePreset { Id = "jp-room", Name = "日语房", SourceLanguage = "zh", TargetLanguage = "ja", DesktopAutoDetect = false, TtsVoice = "auto" },
@@ -1077,6 +1077,29 @@ public class ConfigObject : INotifyPropertyChanged
     {
         get => _desktopAutoDetect;
         set { if (_desktopAutoDetect != value) { _desktopAutoDetect = value; OnPropertyChanged(); } }
+    }
+
+    // --- Feature #11: Desktop Audio Non-Blocking Auto-Clause Chunking ---
+    [JsonProperty("desktop_auto_chunk")] private bool _desktopAutoChunk = true;
+
+    [JsonIgnore]
+    public bool DesktopAutoChunk
+    {
+        get => _desktopAutoChunk;
+        set { if (_desktopAutoChunk != value) { _desktopAutoChunk = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("desktop_chunk_max_seconds")] private int _desktopChunkMaxSeconds = 6;
+
+    [JsonIgnore]
+    public int DesktopChunkMaxSeconds
+    {
+        get => Math.Clamp(_desktopChunkMaxSeconds, 3, 15);
+        set
+        {
+            int clamped = Math.Clamp(value, 3, 15);
+            if (_desktopChunkMaxSeconds != clamped) { _desktopChunkMaxSeconds = clamped; OnPropertyChanged(); }
+        }
     }
 
     // --- Additional Speech Recognition (STT) Providers ---
@@ -1282,7 +1305,11 @@ public static class AppConfig
 
         try
         {
-            ConfigObject? cfg = JsonConvert.DeserializeObject<ConfigObject>(File.ReadAllText(configPath));
+            var settings = new JsonSerializerSettings
+            {
+                ObjectCreationHandling = ObjectCreationHandling.Replace
+            };
+            ConfigObject? cfg = JsonConvert.DeserializeObject<ConfigObject>(File.ReadAllText(configPath), settings);
             if (cfg == null)
             {
                 Log.Error("[CFG]  Deserialization result returned null!");
@@ -1290,10 +1317,18 @@ public static class AppConfig
                 return;
             }
 
+            bool healed = DeduplicateConfigLists(cfg);
+
             ConfigObject = cfg;
             ConfigObject.PropertyChanged += OnConfigPropertyChanged;
             _currentConfigPath = configPath;
-            
+
+            if (healed)
+            {
+                Log.Information("[CFG]  Auto-healed duplicated presets/phrases/glossary entries in config.json");
+                SaveConfig();
+            }
+
             Log.Information($"[CFG]  Loaded from {configPath}");
         }
         catch (Exception e)
@@ -1302,6 +1337,79 @@ public static class AppConfig
 
             return;
         }
+    }
+
+    private static bool DeduplicateConfigLists(ConfigObject cfg)
+    {
+        bool changed = false;
+
+        if (cfg.LanguagePresets is { Count: > 1 })
+        {
+            var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var deduped = new List<LanguagePreset>(cfg.LanguagePresets.Count);
+
+            foreach (var p in cfg.LanguagePresets)
+            {
+                if (p == null) { changed = true; continue; }
+                string idKey = (p.Id ?? "").Trim();
+                string contentKey = $"{(p.Name ?? "").Trim()}|{(p.SourceLanguage ?? "").Trim()}|{(p.TargetLanguage ?? "").Trim()}|{p.DesktopAutoDetect}";
+                if ((!string.IsNullOrEmpty(idKey) && !seenIds.Add(idKey)) || !seenKeys.Add(contentKey))
+                {
+                    changed = true;
+                    continue;
+                }
+                deduped.Add(p);
+            }
+
+            if (changed) cfg.LanguagePresets = deduped;
+        }
+
+        if (cfg.QuickPhrases is { Count: > 1 })
+        {
+            var seenPhrases = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var dedupedPhrases = new List<string>(cfg.QuickPhrases.Count);
+            bool phraseChanged = false;
+            foreach (var phrase in cfg.QuickPhrases)
+            {
+                string trimmed = (phrase ?? "").Trim();
+                if (string.IsNullOrEmpty(trimmed) || !seenPhrases.Add(trimmed))
+                {
+                    phraseChanged = true;
+                    continue;
+                }
+                dedupedPhrases.Add(trimmed);
+            }
+            if (phraseChanged)
+            {
+                cfg.QuickPhrases = dedupedPhrases;
+                changed = true;
+            }
+        }
+
+        if (cfg.CustomGlossary is { Count: > 1 })
+        {
+            var seenSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var dedupedGlossary = new List<GlossaryEntry>(cfg.CustomGlossary.Count);
+            bool glossaryChanged = false;
+            foreach (var entry in cfg.CustomGlossary)
+            {
+                string src = (entry?.Source ?? "").Trim();
+                if (entry == null || string.IsNullOrEmpty(src) || !seenSources.Add(src))
+                {
+                    glossaryChanged = true;
+                    continue;
+                }
+                dedupedGlossary.Add(entry);
+            }
+            if (glossaryChanged)
+            {
+                cfg.CustomGlossary = dedupedGlossary;
+                changed = true;
+            }
+        }
+
+        return changed;
     }
     
     public static void SaveConfig() {

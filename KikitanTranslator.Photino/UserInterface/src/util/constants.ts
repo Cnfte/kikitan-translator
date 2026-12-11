@@ -74,6 +74,8 @@ export type config = {
     tts_osc_voice_mode?: string;
     chatbox_auto_split?: boolean;
     desktop_auto_detect?: boolean;
+    desktop_auto_chunk?: boolean;
+    desktop_chunk_max_seconds?: number;
     groq_stt_model?: string;
     openai_stt_model?: string;
     siliconflow_api_key?: string;

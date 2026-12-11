@@ -18,7 +18,7 @@
 
 > **著作權與上游聲明 / Copyright & Attribution**
 >
-> 本專案為基於開源專案 [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（上游提交基線 `768eb89`）的二次修改版（目前版本：`v2.7.0`）。  
+> 本專案為基於開源專案 [YusufOzmen01/kikitan-translator](https://github.com/YusufOzmen01/kikitan-translator)（上游提交基線 `768eb89`）的二次修改版（目前版本：`v2.7.1`）。  
 > 原專案著作權歸 **SergioMarquina**（`Copyright 2024 SergioMarquina`）及原儲存庫貢獻者所有，完整授權條款保留於根目錄 [LICENSE.md](LICENSE.md)（MIT License）。請優先透過上方原版作者主頁支持原作者。
 
 ---

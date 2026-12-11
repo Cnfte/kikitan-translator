@@ -16,6 +16,12 @@ public class Kikitan : IDisposable
     private List<string[]> _queue = [];
     private readonly object _queueLock = new object();
 
+    // Non-blocking desktop auto-clause chunking state (only used when _isLoopback == true)
+    private readonly object _desktopChunkLock = new();
+    private readonly SemaphoreSlim _desktopTranslateGate = new(1, 1);
+    private string _desktopCommittedPrefix = string.Empty;
+    private DateTime _desktopLastChunkUtc = DateTime.MinValue;
+
     private bool _running;
     private bool _isLoopback;
     
@@ -58,6 +64,12 @@ public class Kikitan : IDisposable
             startLanguage = AppConfig.ConfigObject.SourceLanguage;
         }
 
+        lock (_desktopChunkLock)
+        {
+            _desktopCommittedPrefix = string.Empty;
+            _desktopLastChunkUtc = DateTime.MinValue;
+        }
+
         _recognizer.Start(startLanguage, _errorHandler);
         _running = true;
         Log.Information($"[KKTN] Recognizer start result: desktop={_isLoopback}, lang={startLanguage}, status={_recognizer.Status()}");
@@ -67,6 +79,11 @@ public class Kikitan : IDisposable
 
     public void Stop()
     {
+        lock (_desktopChunkLock)
+        {
+            _desktopCommittedPrefix = string.Empty;
+            _desktopLastChunkUtc = DateTime.MinValue;
+        }
         _recognizer.Stop();
         _running = false;
         
@@ -85,6 +102,70 @@ public class Kikitan : IDisposable
 
             return;
         }
+
+        // Desktop auto-clause chunking for streaming recognizers (e.g., Bing):
+        // slices completed clauses out of long unbroken monologues and translates them
+        // asynchronously in the background without pausing or interrupting audio capture/STT.
+        if (_isLoopback && AppConfig.ConfigObject.DesktopAutoChunk)
+        {
+            if (!final)
+            {
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    foreach (var output in _outputs) output.Send("", "", false);
+                    return;
+                }
+
+                string uncommitted;
+                string? readyClause = null;
+                lock (_desktopChunkLock)
+                {
+                    uncommitted = StripCommittedPrefix(text, _desktopCommittedPrefix);
+                    if (TryExtractReadyDesktopClause(uncommitted, _desktopLastChunkUtc, out string slice, out string tail))
+                    {
+                        readyClause = slice;
+                        // Advance committed prefix up to the cut point inside the current streaming hypothesis
+                        int cutLen = Math.Max(0, text.Length - tail.Length);
+                        _desktopCommittedPrefix = text[..cutLen];
+                        _desktopLastChunkUtc = DateTime.UtcNow;
+                        uncommitted = tail;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(readyClause))
+                {
+                    string clauseToTranslate = readyClause;
+                    string? detectedLangSnapshot = (_recognizer as IAutoDetectLanguageRecognizer)?.LastDetectedLanguage;
+                    Log.Information($"[KKTN] Desktop auto-clause cut (streaming, non-blocking): chars={clauseToTranslate.Length}");
+                    _ = Task.Run(() => ProcessDesktopFinalChunkOrderedAsync(clauseToTranslate, detectedLangSnapshot));
+                }
+
+                foreach (var output in _outputs)
+                {
+                    output.Send(uncommitted, "", false);
+                }
+                return;
+            }
+            else
+            {
+                string finalTail;
+                lock (_desktopChunkLock)
+                {
+                    finalTail = StripCommittedPrefix(text, _desktopCommittedPrefix);
+                    _desktopCommittedPrefix = string.Empty;
+                    _desktopLastChunkUtc = DateTime.MinValue;
+                }
+
+                if (string.IsNullOrWhiteSpace(finalTail) || !HasMeaningfulSpeechContent(finalTail))
+                {
+                    return;
+                }
+
+                string? detectedLangSnapshot = (_recognizer as IAutoDetectLanguageRecognizer)?.LastDetectedLanguage;
+                _ = Task.Run(() => ProcessDesktopFinalChunkOrderedAsync(finalTail, detectedLangSnapshot));
+                return;
+            }
+        }
         
         foreach (var output in _outputs)
         {
@@ -93,11 +174,167 @@ public class Kikitan : IDisposable
 
         if (!final || text.Length == 0) return;
 
+        ProcessFinalUtterance(text, (_recognizer as IAutoDetectLanguageRecognizer)?.LastDetectedLanguage);
+    }
+
+    private async Task ProcessDesktopFinalChunkOrderedAsync(string text, string? detectedDesktopLang)
+    {
+        await _desktopTranslateGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (!_running) return;
+            ProcessFinalUtterance(text, detectedDesktopLang);
+        }
+        finally
+        {
+            _desktopTranslateGate.Release();
+        }
+    }
+
+    private static string StripCommittedPrefix(string fullText, string committedPrefix)
+    {
+        if (string.IsNullOrEmpty(committedPrefix) || string.IsNullOrEmpty(fullText))
+            return fullText;
+
+        if (fullText.StartsWith(committedPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return fullText[committedPrefix.Length..].TrimStart(' ', ',', '，', '、', ';', '；', '.', '。', '!', '！', '?', '？');
+        }
+
+        // Streaming STT occasionally slightly revises casing/punctuation in earlier words;
+        // match by normalized alphanumeric/CJK token anchor near the tail of committedPrefix.
+        int minCompare = Math.Min(committedPrefix.Length, fullText.Length);
+        int anchorLen = Math.Min(12, committedPrefix.Length);
+        if (anchorLen >= 4)
+        {
+            string anchor = committedPrefix[^anchorLen..].Trim();
+            if (anchor.Length >= 3)
+            {
+                int idx = fullText.IndexOf(anchor, Math.Max(0, committedPrefix.Length - 24), StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0)
+                {
+                    int after = idx + anchor.Length;
+                    return after < fullText.Length
+                        ? fullText[after..].TrimStart(' ', ',', '，', '、', ';', '；', '.', '。', '!', '！', '?', '？')
+                        : string.Empty;
+                }
+            }
+        }
+
+        // If the hypothesis shrank significantly (new utterance started without turn end), treat as fresh
+        if (fullText.Length + 6 < committedPrefix.Length)
+            return fullText;
+
+        return minCompare < fullText.Length
+            ? fullText[minCompare..].TrimStart()
+            : string.Empty;
+    }
+
+    private static bool TryExtractReadyDesktopClause(string text, DateTime lastCommitUtc, out string clause, out string remainder)
+    {
+        clause = string.Empty;
+        remainder = text;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+
+        bool isCjk = ContainsCjk(text);
+        int minPunctChars = isCjk ? 10 : 22;
+        int hardLimitChars = isCjk ? 28 : 60;
+
+        // 1) Prefer strong sentence boundary (. ! ? 。 ！ ？) once minimum length is met
+        if (text.Length >= minPunctChars)
+        {
+            int bestBreak = -1;
+            for (int i = text.Length - 1; i >= minPunctChars - 1; i--)
+            {
+                char c = text[i];
+                bool isStrong = c is '。' or '！' or '？' or '!' or '?' or '；' or ';';
+                bool isPeriod = c == '.' && (i == text.Length - 1 || char.IsWhiteSpace(text[i + 1]));
+                if (isStrong || isPeriod)
+                {
+                    bestBreak = i + 1;
+                    break;
+                }
+            }
+
+            // Soft clause punctuation (, ， 、) if sentence is getting long (>= 18 CJK / 38 Latin)
+            int minCommaChars = isCjk ? 18 : 38;
+            if (bestBreak < 0 && text.Length >= minCommaChars)
+            {
+                for (int i = text.Length - 1; i >= minCommaChars - 1; i--)
+                {
+                    char c = text[i];
+                    if (c is '，' or '、' || (c == ',' && (i == text.Length - 1 || char.IsWhiteSpace(text[i + 1]))))
+                    {
+                        bestBreak = i + 1;
+                        break;
+                    }
+                }
+            }
+
+            if (bestBreak > 0 && bestBreak <= text.Length)
+            {
+                clause = text[..bestBreak].Trim();
+                remainder = text[bestBreak..].TrimStart();
+                return HasMeaningfulSpeechContent(clause);
+            }
+        }
+
+        // 2) No punctuation yet, but continuous monologue exceeded hard ceiling: slice cleanly at word boundary
+        if (text.Length >= hardLimitChars && (DateTime.UtcNow - lastCommitUtc).TotalSeconds >= 2.2)
+        {
+            int cut = hardLimitChars;
+            if (!isCjk)
+            {
+                int spaceIdx = text.LastIndexOf(' ', Math.Min(text.Length - 1, hardLimitChars));
+                if (spaceIdx >= hardLimitChars / 2) cut = spaceIdx;
+            }
+
+            // Leave a tiny trailing buffer of >= 2 chars when slicing mid-stream so the currently forming word finishes cleanly
+            if (cut >= text.Length - 1 && !isCjk && text.Length > hardLimitChars + 4)
+            {
+                cut = text.LastIndexOf(' ', text.Length - 3);
+                if (cut < hardLimitChars / 2) cut = hardLimitChars;
+            }
+
+            if (cut > 0 && cut < text.Length)
+            {
+                clause = text[..cut].Trim();
+                remainder = text[cut..].TrimStart();
+                return HasMeaningfulSpeechContent(clause);
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsCjk(string s)
+    {
+        int cjk = 0;
+        foreach (char c in s)
+        {
+            if ((c >= '\u4E00' && c <= '\u9FFF') || (c >= '\u3040' && c <= '\u30FF') || (c >= '\uAC00' && c <= '\uD7AF'))
+            {
+                if (++cjk >= 3) return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasMeaningfulSpeechContent(string s)
+    {
+        foreach (char c in s)
+        {
+            if (char.IsLetterOrDigit(c)) return true;
+        }
+        return false;
+    }
+
+    private void ProcessFinalUtterance(string text, string? detectedDesktopLang)
+    {
         try
         {
             var textToProcess = text;
             bool desktopAuto = _isLoopback && AppConfig.ConfigObject.DesktopAutoDetect;
-            string? detectedDesktopLang = (_recognizer as IAutoDetectLanguageRecognizer)?.LastDetectedLanguage;
 
             if (AppConfig.ConfigObject.AiSemanticCorrection)
             {
@@ -235,5 +472,6 @@ public class Kikitan : IDisposable
         _running = false;
         _recognizer.Dispose();
         _translator.Dispose();
+        _desktopTranslateGate.Dispose();
     }
 }

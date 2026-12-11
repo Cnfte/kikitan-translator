@@ -251,6 +251,8 @@ public class UpdateConfig(Manager manager) : IHandler
             case "vr_voice_commands_enabled":
             case "vr_feedback_chime_enabled":
             case "window_backdrop":
+            case "desktop_auto_chunk":
+            case "desktop_chunk_max_seconds":
                 TryApplyField(d.Field, d.Value);
                 doNotRestart = true;
 

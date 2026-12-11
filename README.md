@@ -13,7 +13,7 @@
 <img src="https://i.imgur.com/l7NBjqk.png" alt="Buy Me a Coffee" width="150" height="45" align="center">
 </a>
 <br><br>
-<img width="500" src="https://raw.githubusercontent.com/Cnfte/kikitan-translator/refs/heads/main/%7BC331A962-49C6-4779-8EB2-8B53CC763344%7D.png" />
+<img width="500" src="https://github.com/Cnfte/kikitan-translator/blob/d79c6864ca1239d37c26c89bd2287df76bc85030/%7B2413569B-5E0C-442B-8170-AF93A2A535A1%7D.png" />
 </div>
 
 > **著作权与上游声明 / Copyright & Attribution**

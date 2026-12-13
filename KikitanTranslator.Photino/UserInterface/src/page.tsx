@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Alert, Button, ButtonBase, CircularProgress, Slide, Snackbar, Tooltip } from "@mui/material";
+import { Alert, Button, ButtonBase, Slide, Snackbar, Tooltip } from "@mui/material";
 import {
     Settings as SettingsIcon,
     SettingsOutlined as SettingsOutlinedIcon,
@@ -15,8 +15,6 @@ import {
     Close as CloseIcon,
     DarkMode as DarkModeIcon,
     LightMode as LightModeIcon,
-    PlayArrow as PlayArrowIcon,
-    Stop as StopIcon,
 } from "@mui/icons-material";
 import { AnimatePresence, motion } from "framer-motion";
 
@@ -24,7 +22,7 @@ import Kikitan from "./pages/Kikitan";
 import HistoryView from "./pages/HistoryView";
 import Changelogs from "./pages/Changelogs";
 import QuickstartMenu from "./components/Quickstart.tsx";
-import SettingsPage from "./pages/Settings.tsx";
+import SettingsPage, { SettingsPaneId } from "./pages/Settings.tsx";
 import { AudioWaveBars, MD3_EMPHASIZED_EASE, MD3_SPRING_SPATIAL } from "./components/UiPrimitives";
 import { localization } from "./util/localization";
 import { providerLabel } from "./util/providers";
@@ -33,6 +31,8 @@ import { applyMd3Theme, getSavedMd3Seed, Md3SeedId, saveMd3Seed } from "./util/m
 import {
     controlKikitan,
     openURL,
+    registerLatencyCallback,
+    registerMicLevelCallback,
     registerMicrophoneChangedCallback,
     registerNotificationCallback,
     registerRecognitionCallback,
@@ -57,7 +57,13 @@ type MainView = "workspace" | "history" | "settings";
 
 function App() {
     const [activeView, setActiveView] = React.useState<MainView>("workspace");
+    const [settingsPaneRequest, setSettingsPaneRequest] = React.useState<{
+        pane: SettingsPaneId;
+        seq: number;
+    } | null>(null);
     const [md3Seed, setMd3Seed] = React.useState<Md3SeedId>(() => getSavedMd3Seed());
+    const [micLevel, setMicLevel] = React.useState<number>(0);
+    const [latencyMs, setLatencyMs] = React.useState<number>(0);
     const [changelogsVisible, setChangelogsVisible] = React.useState(false);
     const [donateVisible, setDonateVisible] = React.useState(false);
     const [updaterVisible, setUpdaterVisible] = React.useState(false);
@@ -84,6 +90,7 @@ function App() {
 
     const changelogDismissedRef = React.useRef(false);
     const hasNavigatedRef = React.useRef(false);
+    const initialAutoStartHandledRef = React.useRef(false);
     const langRef = React.useRef<"en" | "jp" | "cn" | "kr">("cn");
 
     // @ts-ignore
@@ -98,6 +105,12 @@ function App() {
     const handleChangeSeed = React.useCallback((nextSeed: Md3SeedId) => {
         setMd3Seed(nextSeed);
         saveMd3Seed(nextSeed);
+    }, []);
+
+    const handleOpenSettingsPane = React.useCallback((pane: SettingsPaneId) => {
+        hasNavigatedRef.current = true;
+        setSettingsPaneRequest((prev) => ({ pane, seq: (prev?.seq ?? 0) + 1 }));
+        setActiveView("settings");
     }, []);
 
     const showNotification = React.useCallback(
@@ -172,8 +185,23 @@ function App() {
             if (!changelogDismissedRef.current) {
                 setChangelogsVisible(state.config.last_version !== state.app_version);
             }
+            if (typeof state.last_latency_ms === "number" && state.last_latency_ms > 0) {
+                setLatencyMs(state.last_latency_ms);
+            }
+
+            // Quiet launch by default: only auto-start listening when the user explicitly opted in
+            if (!initialAutoStartHandledRef.current && state.config) {
+                initialAutoStartHandledRef.current = true;
+                if (state.config.auto_start_listening && state.status === 0) {
+                    controlKikitan(true);
+                }
+            }
+
             setAppState(state);
         });
+
+        registerMicLevelCallback((level: number) => setMicLevel(level));
+        registerLatencyCallback((ms: number) => setLatencyMs(ms));
 
         registerRecognitionCallback((r: string, t: string, f: boolean) => {
             if (r.length !== 0) setDetection(r);
@@ -215,8 +243,6 @@ function App() {
         });
         getWindowState();
 
-        controlKikitan(true);
-
         if (localStorage.getItem("last_donation") == null) {
             localStorage.setItem("last_donation", `${Date.now()}`);
         } else {
@@ -239,6 +265,7 @@ function App() {
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.ctrlKey && e.key === ",") {
                 e.preventDefault();
+                hasNavigatedRef.current = true;
                 setActiveView((v) => (v === "settings" ? "workspace" : "settings"));
                 return;
             }
@@ -289,40 +316,42 @@ function App() {
 
     const lang = appState.config.language;
     const isRunning = appState.status === 2;
-    const isBusy = appState.status === 1;
-    const isVoiceStandby = !isRunning && (appState.config.vr_voice_commands_enabled ?? true);
+    const isVoiceStandby = !isRunning && !!appState.config.vr_voice_commands_enabled;
+    const hasOscWarning = !!appState.osc_vrchat_running && !!appState.osc_vrchat_osc_disabled;
 
-    const railItems: {
+    const navTabs: {
         id: MainView;
         label: string;
         icon: React.ReactNode;
         activeIcon: React.ReactNode;
         badge?: number;
+        warningDot?: boolean;
     }[] = [
         {
             id: "workspace",
             label: localization.nav_workspace[lang],
-            icon: <TranslateIcon sx={{ fontSize: 21 }} />,
-            activeIcon: <TranslateIcon sx={{ fontSize: 21 }} />,
+            icon: <TranslateIcon sx={{ fontSize: 17 }} />,
+            activeIcon: <TranslateIcon sx={{ fontSize: 17 }} />,
         },
         {
             id: "history",
             label: localization.nav_history[lang],
-            icon: <HistoryIcon sx={{ fontSize: 21 }} />,
-            activeIcon: <HistoryIcon sx={{ fontSize: 21 }} />,
+            icon: <HistoryIcon sx={{ fontSize: 17 }} />,
+            activeIcon: <HistoryIcon sx={{ fontSize: 17 }} />,
             badge: messageHistory.length > 0 ? messageHistory.length : undefined,
         },
         {
             id: "settings",
             label: localization.nav_settings[lang],
-            icon: <SettingsOutlinedIcon sx={{ fontSize: 21 }} />,
-            activeIcon: <SettingsIcon sx={{ fontSize: 21 }} />,
+            icon: <SettingsOutlinedIcon sx={{ fontSize: 17 }} />,
+            activeIcon: <SettingsIcon sx={{ fontSize: 17 }} />,
+            warningDot: hasOscWarning,
         },
     ];
 
     return (
         <div
-            className="relative h-screen w-screen overflow-hidden md3-canvas flex select-none"
+            className="relative h-screen w-screen overflow-hidden md3-canvas flex flex-col select-none"
             style={!isMaximized ? { border: "1px solid var(--md-sys-color-outline-variant)" } : undefined}
         >
             {/* Frameless Edge Resize Handles */}
@@ -339,7 +368,7 @@ function App() {
                 </>
             )}
 
-            {/* Modal Dialogs with MD3 Emphasized Scale + Scrim Motion */}
+            {/* Modal Dialogs */}
             <AnimatePresence>
                 {!appState.config.quickstart_viewed && appState.config.language != null && (
                     <motion.div
@@ -536,392 +565,288 @@ function App() {
             </AnimatePresence>
 
             {/* ==============================================================
-                Material Design 3 Navigation Rail (80dp Left Rail + Expressive FAB)
+                Unified Single-Row MD3 Top Navigation Bar (Zero Double-Sidebar)
                ============================================================== */}
-            <nav
-                aria-label="Primary Navigation"
-                className="w-[80px] shrink-0 md3-rail flex flex-col items-center justify-between py-3 z-20"
+            <header
+                onMouseDown={(e) => {
+                    if ((e.target as HTMLElement).closest('button, a, input, select, [role="button"]')) return;
+                    dragWindow();
+                }}
+                onDoubleClick={(e) => {
+                    if ((e.target as HTMLElement).closest('button, a, input, select, [role="button"]')) return;
+                    maximizeWindow();
+                }}
+                className="h-[52px] md3-appbar border-b border-hairline flex items-center justify-between pl-4 pr-0 shrink-0 z-20"
             >
-                <div className="flex flex-col items-center gap-4 w-full">
-                    {/* Expressive Morphing Listening FAB */}
-                    <Tooltip
-                        placement="right"
-                        title={
-                            isRunning
-                                ? (localization.stop_listening?.[lang] ?? "停止监听")
-                                : (localization.start_listening?.[lang] ?? "开始监听")
-                        }
-                    >
-                        <div className="relative mt-1">
-                            {isRunning && (
-                                <motion.span
-                                    aria-hidden="true"
-                                    className="absolute inset-0 rounded-full pointer-events-none"
-                                    style={{ backgroundColor: "var(--md-sys-color-error)" }}
-                                    animate={{ scale: [1, 1.24, 1], opacity: [0.32, 0, 0.32] }}
-                                    transition={{ duration: 2.0, repeat: Infinity, ease: "easeInOut" }}
-                                />
-                            )}
-                            <motion.div
-                                animate={{ borderRadius: isRunning ? 28 : 16 }}
-                                whileHover={isBusy ? undefined : { scale: 1.05 }}
-                                whileTap={isBusy ? undefined : { scale: 0.94 }}
-                                transition={MD3_SPRING_SPATIAL}
-                                className="relative z-10"
-                                style={{
-                                    boxShadow: "var(--md-sys-elevation-3)",
-                                    overflow: "hidden",
-                                    backgroundColor: isRunning
-                                        ? "var(--md-sys-color-error-container)"
-                                        : "var(--md-sys-color-primary-container)",
-                                    color: isRunning
-                                        ? "var(--md-sys-color-on-error-container)"
-                                        : "var(--md-sys-color-on-primary-container)",
+                {/* Left: Brand + Single-Row Segmented Primary Navigation */}
+                <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[15px] font-semibold tracking-tight text-p">
+                            Kikitan
+                        </span>
+                        <span className="hidden md:inline-flex">
+                            <ButtonBase
+                                onClick={() => setChangelogsVisible(true)}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                title={localization.view_changelogs[lang]}
+                                sx={{
+                                    px: 1.0,
+                                    py: 0.25,
+                                    borderRadius: "9999px",
+                                    fontSize: "0.68rem",
+                                    fontFamily: '"Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace',
+                                    fontWeight: 600,
+                                    backgroundColor: "var(--md-sys-color-surface-container-high)",
+                                    color: "var(--md-sys-color-on-surface-variant)",
                                 }}
                             >
-                                <ButtonBase
-                                    disabled={isBusy}
-                                    onClick={() => controlKikitan(appState.status === 0)}
-                                    sx={{
-                                        width: 56,
-                                        height: 56,
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                    }}
-                                >
-                                    {isBusy ? (
-                                        <CircularProgress size={22} sx={{ color: "currentColor" }} />
-                                    ) : (
-                                        <AnimatePresence mode="wait" initial={false}>
-                                            {isRunning ? (
-                                                <motion.span
-                                                    key="stop"
-                                                    initial={{ scale: 0.5, rotate: -90, opacity: 0 }}
-                                                    animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                                                    exit={{ scale: 0.5, rotate: 90, opacity: 0 }}
-                                                    transition={{ duration: 0.18 }}
-                                                    className="flex"
-                                                >
-                                                    <StopIcon sx={{ fontSize: 26 }} />
-                                                </motion.span>
-                                            ) : (
-                                                <motion.span
-                                                    key="play"
-                                                    initial={{ scale: 0.5, rotate: 90, opacity: 0 }}
-                                                    animate={{ scale: 1, rotate: 0, opacity: 1 }}
-                                                    exit={{ scale: 0.5, rotate: -90, opacity: 0 }}
-                                                    transition={{ duration: 0.18 }}
-                                                    className="flex"
-                                                >
-                                                    <PlayArrowIcon sx={{ fontSize: 28 }} />
-                                                </motion.span>
-                                            )}
-                                        </AnimatePresence>
-                                    )}
-                                </ButtonBase>
-                            </motion.div>
-                        </div>
-                    </Tooltip>
+                                v{appVersion}
+                            </ButtonBase>
+                        </span>
+                    </div>
 
-                    {/* MD3 Rail Destinations with Spring Sliding Pill Indicator */}
-                    <div className="flex flex-col items-center gap-3 w-full pt-1">
-                        {railItems.map((item) => {
-                            const active = activeView === item.id;
+                    <nav
+                        aria-label="Primary Navigation"
+                        onMouseDown={(e) => e.stopPropagation()}
+                        className="inline-flex items-center p-1 rounded-full border gap-0.5 shrink-0"
+                        style={{
+                            backgroundColor: "var(--md-sys-color-surface-container-high)",
+                            borderColor: "var(--md-sys-color-outline-variant)",
+                        }}
+                    >
+                        {navTabs.map((tab) => {
+                            const active = activeView === tab.id;
                             return (
                                 <button
-                                    key={item.id}
+                                    key={tab.id}
                                     type="button"
+                                    data-nav-tab={tab.id}
                                     onClick={() => {
                                         hasNavigatedRef.current = true;
-                                        setActiveView(item.id);
+                                        setActiveView(tab.id);
                                     }}
-                                    className="group flex flex-col items-center gap-1 w-full cursor-pointer focus:outline-none"
+                                    className="relative h-[30px] px-2.5 md:px-3 rounded-full inline-flex items-center gap-1.5 text-[12px] md:text-[12.5px] cursor-pointer focus:outline-none transition-colors"
+                                    style={{
+                                        fontWeight: active ? 600 : 500,
+                                        color: active
+                                            ? "var(--md-sys-color-on-secondary-container)"
+                                            : "var(--md-sys-color-on-surface-variant)",
+                                    }}
                                 >
-                                    <div className="relative w-[56px] h-[32px] flex items-center justify-center rounded-full overflow-hidden">
-                                        {active && (
-                                            <motion.span
-                                                layoutId="md3-rail-pill"
-                                                transition={MD3_SPRING_SPATIAL}
-                                                className="absolute inset-0 rounded-full"
-                                                style={{ backgroundColor: "var(--md-sys-color-secondary-container)" }}
-                                            />
-                                        )}
-                                        <ButtonBase
-                                            component="span"
-                                            sx={{
-                                                width: "100%",
-                                                height: "100%",
-                                                borderRadius: "9999px",
-                                                display: "flex",
-                                                alignItems: "center",
-                                                justifyContent: "center",
-                                                position: "relative",
-                                                zIndex: 1,
-                                                color: active
-                                                    ? "var(--md-sys-color-on-secondary-container)"
-                                                    : "var(--md-sys-color-on-surface-variant)",
-                                            }}
-                                        >
-                                            {active ? item.activeIcon : item.icon}
-                                        </ButtonBase>
-
-                                        {item.badge !== undefined && (
+                                    {active && (
+                                        <motion.span
+                                            layoutId="md3-top-nav-pill"
+                                            transition={MD3_SPRING_SPATIAL}
+                                            className="absolute inset-0 rounded-full"
+                                            style={{ backgroundColor: "var(--md-sys-color-secondary-container)" }}
+                                        />
+                                    )}
+                                    <span className="relative z-10 inline-flex items-center gap-1.5 whitespace-nowrap">
+                                        {active ? tab.activeIcon : tab.icon}
+                                        <span>{tab.label}</span>
+                                        {tab.badge !== undefined && (
                                             <span
-                                                className="absolute top-0.5 right-1.5 z-10 min-w-[16px] h-[16px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center leading-none pointer-events-none"
+                                                className="font-mono text-[10px] px-1.5 py-0.2 rounded-full leading-tight"
                                                 style={{
-                                                    backgroundColor: "var(--md-sys-color-error)",
-                                                    color: "var(--md-sys-color-on-error)",
+                                                    backgroundColor: active
+                                                        ? "var(--md-sys-color-primary)"
+                                                        : "var(--md-sys-color-surface-container-highest)",
+                                                    color: active
+                                                        ? "var(--md-sys-color-on-primary)"
+                                                        : "var(--md-sys-color-on-surface-variant)",
                                                 }}
                                             >
-                                                {item.badge > 99 ? "99+" : item.badge}
+                                                {tab.badge > 99 ? "99+" : tab.badge}
                                             </span>
                                         )}
-                                    </div>
-                                    <span
-                                        className="text-[11px] leading-tight tracking-wide transition-colors"
-                                        style={{
-                                            fontWeight: active ? 600 : 500,
-                                            color: active
-                                                ? "var(--md-sys-color-on-surface)"
-                                                : "var(--md-sys-color-on-surface-variant)",
-                                        }}
-                                    >
-                                        {item.label}
+                                        {tab.warningDot && (
+                                            <span
+                                                className="w-2 h-2 rounded-full shrink-0"
+                                                style={{ backgroundColor: "var(--status-amber)" }}
+                                            />
+                                        )}
                                     </span>
                                 </button>
                             );
                         })}
-                    </div>
+                    </nav>
                 </div>
 
-                {/* Bottom Rail Utilities: Animated Theme Toggle & Quickstart */}
-                <div className="flex flex-col items-center gap-2 pb-1">
+                {/* Right: Live Status Indicator + Quick Utilities + Flush Window Controls */}
+                <div
+                    className="flex items-center h-full shrink-0"
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                >
+                    <motion.div
+                        layout
+                        transition={MD3_SPRING_SPATIAL}
+                        className={`hidden md:inline-flex items-center gap-1.5 px-2.5 h-7 mr-2 rounded-full text-[11.5px] font-medium shrink-0 ${
+                            appState.is_muted
+                                ? "md3-chip-amber"
+                                : isRunning
+                                    ? "md3-chip-green"
+                                    : isVoiceStandby
+                                        ? "md3-chip-primary"
+                                        : "md3-chip-neutral"
+                        }`}
+                    >
+                        {isRunning && !appState.is_muted ? (
+                            <AudioWaveBars active={true} height={11} />
+                        ) : (
+                            <span
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{
+                                    backgroundColor: appState.is_muted
+                                        ? "var(--status-amber)"
+                                        : isVoiceStandby
+                                            ? "var(--md-sys-color-primary)"
+                                            : "var(--md-sys-color-outline)",
+                                }}
+                            />
+                        )}
+                        <span className="whitespace-nowrap">
+                            {appState.is_muted
+                                ? ({ cn: "VRChat 已静音", en: "Muted", jp: "ミュート中", kr: "음소거" }[lang] ?? "Muted")
+                                : isRunning
+                                    ? ({ cn: "翻译运行中", en: "Listening", jp: "翻訳中", kr: "번역 중" }[lang] ?? "Listening")
+                                    : isVoiceStandby
+                                        ? localization.voice_standby_badge[lang]
+                                        : ({ cn: "安静待机", en: "Standby", jp: "待機中", kr: "대기 중" }[lang] ?? "Standby")}
+                        </span>
+                    </motion.div>
+
                     <Tooltip
-                        placement="right"
-                        title={appState.config.light_mode ? localization.theme_dark_clean[lang] : localization.theme_light_clean[lang]}
+                        title={
+                            appState.config.light_mode
+                                ? localization.theme_dark_clean[lang]
+                                : localization.theme_light_clean[lang]
+                        }
                     >
                         <ButtonBase
                             onClick={() => setConfig("light_mode", !appState.config.light_mode)}
                             sx={{
-                                width: 40,
-                                height: 40,
+                                width: 32,
+                                height: 32,
+                                mr: 0.5,
                                 borderRadius: "9999px",
                                 color: "var(--md-sys-color-on-surface-variant)",
-                                "&:hover": { backgroundColor: "var(--md-state-hover)", color: "var(--md-sys-color-on-surface)" },
+                                "&:hover": {
+                                    backgroundColor: "var(--md-state-hover)",
+                                    color: "var(--md-sys-color-on-surface)",
+                                },
                             }}
                         >
-                            <AnimatePresence mode="wait" initial={false}>
-                                {appState.config.light_mode ? (
-                                    <motion.span
-                                        key="moon"
-                                        initial={{ rotate: -90, scale: 0.6, opacity: 0 }}
-                                        animate={{ rotate: 0, scale: 1, opacity: 1 }}
-                                        exit={{ rotate: 90, scale: 0.6, opacity: 0 }}
-                                        transition={MD3_SPRING_SPATIAL}
-                                        className="flex"
-                                    >
-                                        <DarkModeIcon sx={{ fontSize: 20 }} />
-                                    </motion.span>
-                                ) : (
-                                    <motion.span
-                                        key="sun"
-                                        initial={{ rotate: 90, scale: 0.6, opacity: 0 }}
-                                        animate={{ rotate: 0, scale: 1, opacity: 1 }}
-                                        exit={{ rotate: -90, scale: 0.6, opacity: 0 }}
-                                        transition={MD3_SPRING_SPATIAL}
-                                        className="flex"
-                                    >
-                                        <LightModeIcon sx={{ fontSize: 20 }} />
-                                    </motion.span>
-                                )}
-                            </AnimatePresence>
+                            {appState.config.light_mode ? (
+                                <DarkModeIcon sx={{ fontSize: 18 }} />
+                            ) : (
+                                <LightModeIcon sx={{ fontSize: 18 }} />
+                            )}
                         </ButtonBase>
                     </Tooltip>
 
-                    <Tooltip placement="right" title={localization.reopen_guide[lang]}>
+                    <Tooltip title={localization.reopen_guide[lang]}>
                         <ButtonBase
                             onClick={() => setConfig("quickstart_viewed", false)}
                             sx={{
-                                width: 40,
-                                height: 40,
+                                width: 32,
+                                height: 32,
+                                mr: 1,
                                 borderRadius: "9999px",
                                 color: "var(--md-sys-color-on-surface-variant)",
-                                "&:hover": { backgroundColor: "var(--md-state-hover)", color: "var(--md-sys-color-on-surface)" },
+                                "&:hover": {
+                                    backgroundColor: "var(--md-state-hover)",
+                                    color: "var(--md-sys-color-on-surface)",
+                                },
                             }}
                         >
-                            <HelpOutlineIcon sx={{ fontSize: 20 }} />
+                            <HelpOutlineIcon sx={{ fontSize: 18 }} />
                         </ButtonBase>
                     </Tooltip>
+
+                    <button
+                        type="button"
+                        onClick={() => minimizeWindow()}
+                        title="Minimize"
+                        className="w-11 h-full flex items-center justify-center text-s hover:text-p hover:bg-[var(--md-state-hover)] cursor-pointer transition-colors"
+                    >
+                        <MinimizeIcon sx={{ fontSize: 16 }} />
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => maximizeWindow()}
+                        title={isMaximized ? "Restore" : "Maximize"}
+                        className="w-11 h-full flex items-center justify-center text-s hover:text-p hover:bg-[var(--md-state-hover)] cursor-pointer transition-colors"
+                    >
+                        {isMaximized ? <RestoreIcon sx={{ fontSize: 14 }} /> : <MaximizeIcon sx={{ fontSize: 14 }} />}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => closeWindow()}
+                        title="Close"
+                        className="w-11 h-full flex items-center justify-center text-s hover:bg-[#ba1a1a] hover:text-white cursor-pointer transition-colors"
+                    >
+                        <CloseIcon sx={{ fontSize: 16 }} />
+                    </button>
                 </div>
-            </nav>
+            </header>
 
             {/* ==============================================================
-                Right Column: Top App Bar + Animated Shared-Axis View Stage
+                Full-Width Animated Main View Stage
                ============================================================== */}
-            <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-                {/* MD3 Top App Bar (48px, draggable) */}
-                <header
-                    onMouseDown={(e) => {
-                        if ((e.target as HTMLElement).closest('button, a, input, select, [role="button"]')) return;
-                        dragWindow();
-                    }}
-                    onDoubleClick={(e) => {
-                        if ((e.target as HTMLElement).closest('button, a, input, select, [role="button"]')) return;
-                        maximizeWindow();
-                    }}
-                    className="h-12 md3-appbar flex items-center justify-between pl-4 pr-0 shrink-0 z-10"
+            <main className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+                <motion.div
+                    key={activeView}
+                    initial={hasNavigatedRef.current ? { opacity: 0, y: 6 } : false}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, ease: MD3_EMPHASIZED_EASE }}
+                    className="flex-1 min-h-0 flex flex-col"
                 >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="text-[16px] font-semibold tracking-tight text-p">
-                            Kikitan Translator
-                        </span>
+                    {activeView === "workspace" && (
+                        <Kikitan
+                            state={appState}
+                            detection={detection}
+                            translation={translation}
+                            detecting={detecting}
+                            micLevel={micLevel}
+                            latencyMs={latencyMs}
+                            onOpenSettingsPane={handleOpenSettingsPane}
+                        />
+                    )}
 
-                        <ButtonBase
-                            onClick={() => setChangelogsVisible(true)}
-                            onMouseDown={(e) => e.stopPropagation()}
-                            title={localization.view_changelogs[lang]}
-                            sx={{
-                                px: 1.2,
-                                py: 0.3,
-                                borderRadius: "9999px",
-                                fontSize: "0.7rem",
-                                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                                fontWeight: 600,
-                                backgroundColor: "var(--md-sys-color-surface-container-high)",
-                                color: "var(--md-sys-color-on-surface-variant)",
+                    {activeView === "history" && (
+                        <HistoryView
+                            state={appState}
+                            items={messageHistory}
+                            onClear={handleClearHistory}
+                            onResent={() => setActiveView("workspace")}
+                        />
+                    )}
+
+                    {activeView === "settings" && (
+                        <SettingsPage
+                            state={appState}
+                            md3Seed={md3Seed}
+                            micLevel={micLevel}
+                            requestedPane={settingsPaneRequest}
+                            onChangeMd3Seed={handleChangeSeed}
+                            onOpenChangelogs={() => setChangelogsVisible(true)}
+                            onOpenGuide={() => setConfig("quickstart_viewed", false)}
+                            onUpdateFound={(remoteVersion: string) => {
+                                updateViewed = false;
+                                setUpdateError(null);
+                                setUpdating(false);
+                                setShowProgress(false);
+                                setUpdatePercent(0);
+                                setNewVersion(remoteVersion);
+                                setUpdaterText(localization.new_update_available[lang]);
+                                setAutoCountdown(3);
+                                setUpdaterVisible(true);
                             }}
-                        >
-                            v{appVersion}
-                        </ButtonBase>
-
-                        {/* Animated Live Status Assist Chip */}
-                        <motion.div
-                            layout
-                            transition={MD3_SPRING_SPATIAL}
-                            className={`inline-flex items-center gap-2 px-3 h-7 rounded-full text-[12px] font-medium shrink-0 ${
-                                appState.is_muted
-                                    ? "md3-chip-amber"
-                                    : isRunning
-                                        ? "md3-chip-green"
-                                        : isVoiceStandby
-                                            ? "md3-chip-primary"
-                                            : "md3-chip-neutral"
-                            }`}
-                        >
-                            {isRunning && !appState.is_muted ? (
-                                <AudioWaveBars active={true} height={12} />
-                            ) : (
-                                <span
-                                    className="w-2 h-2 rounded-full shrink-0"
-                                    style={{
-                                        backgroundColor: appState.is_muted
-                                            ? "var(--status-amber)"
-                                            : isVoiceStandby
-                                                ? "var(--md-sys-color-primary)"
-                                                : "var(--md-sys-color-outline)",
-                                    }}
-                                />
-                            )}
-                            <span className="whitespace-nowrap">
-                                {appState.is_muted
-                                    ? ({ cn: "VRChat 静音", en: "Muted", jp: "ミュート中", kr: "음소거" }[lang] ?? "Muted")
-                                    : isRunning
-                                        ? ({ cn: "实时监听中", en: "Listening", jp: "翻訳中", kr: "번역 중" }[lang] ?? "Listening")
-                                        : isVoiceStandby
-                                            ? localization.voice_standby_badge[lang]
-                                            : ({ cn: "待机", en: "Standby", jp: "待機中", kr: "대기 중" }[lang] ?? "Standby")}
-                            </span>
-                        </motion.div>
-                    </div>
-
-                    {/* Flush Windows Titlebar Controls */}
-                    <div
-                        className="flex items-stretch h-full shrink-0"
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onDoubleClick={(e) => e.stopPropagation()}
-                    >
-                        <button
-                            type="button"
-                            onClick={() => minimizeWindow()}
-                            title="Minimize"
-                            className="w-11 h-full flex items-center justify-center text-s hover:text-p hover:bg-[var(--md-state-hover)] cursor-pointer transition-colors"
-                        >
-                            <MinimizeIcon sx={{ fontSize: 16 }} />
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => maximizeWindow()}
-                            title={isMaximized ? "Restore" : "Maximize"}
-                            className="w-11 h-full flex items-center justify-center text-s hover:text-p hover:bg-[var(--md-state-hover)] cursor-pointer transition-colors"
-                        >
-                            {isMaximized ? (
-                                <RestoreIcon sx={{ fontSize: 14 }} />
-                            ) : (
-                                <MaximizeIcon sx={{ fontSize: 14 }} />
-                            )}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => closeWindow()}
-                            title="Close"
-                            className="w-11 h-full flex items-center justify-center text-s hover:bg-[#ba1a1a] hover:text-white cursor-pointer transition-colors"
-                        >
-                            <CloseIcon sx={{ fontSize: 16 }} />
-                        </button>
-                    </div>
-                </header>
-
-                {/* Main Animated Stage (Instant first paint; snappy MD3 Shared-Axis Enter on navigation) */}
-                <main className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
-                    <motion.div
-                        key={activeView}
-                        initial={hasNavigatedRef.current ? { opacity: 0, y: 8 } : false}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.22, ease: MD3_EMPHASIZED_EASE }}
-                        className="flex-1 min-h-0 flex flex-col"
-                    >
-                        {activeView === "workspace" && (
-                            <Kikitan
-                                state={appState}
-                                detection={detection}
-                                translation={translation}
-                                detecting={detecting}
-                            />
-                        )}
-
-                        {activeView === "history" && (
-                            <HistoryView
-                                state={appState}
-                                items={messageHistory}
-                                onClear={handleClearHistory}
-                                onResent={() => setActiveView("workspace")}
-                            />
-                        )}
-
-                        {activeView === "settings" && (
-                            <SettingsPage
-                                state={appState}
-                                md3Seed={md3Seed}
-                                onChangeMd3Seed={handleChangeSeed}
-                                onOpenChangelogs={() => setChangelogsVisible(true)}
-                                onOpenGuide={() => setConfig("quickstart_viewed", false)}
-                                onUpdateFound={(remoteVersion: string) => {
-                                    updateViewed = false;
-                                    setUpdateError(null);
-                                    setUpdating(false);
-                                    setShowProgress(false);
-                                    setUpdatePercent(0);
-                                    setNewVersion(remoteVersion);
-                                    setUpdaterText(localization.new_update_available[lang]);
-                                    setAutoCountdown(3);
-                                    setUpdaterVisible(true);
-                                }}
-                            />
-                        )}
-                    </motion.div>
-                </main>
-            </div>
+                        />
+                    )}
+                </motion.div>
+            </main>
 
             {/* Global MD3 Snackbar */}
             <Snackbar

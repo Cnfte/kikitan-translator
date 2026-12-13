@@ -23,34 +23,117 @@ public class OpenVROverlay : Application, IDisposable
     private bool _d3dInitAttempted;
     private byte[]? _rgbaFallbackBuffer;
 
-    private readonly float _overlayDistance = -1.5f;
-    private readonly float _verticalOffset = -0.42f;
+    private float _overlayDistance = -1.5f;
+    private float _verticalOffset = -0.42f;
+    private float _horizontalOffset = 0f;
+    private float _widthInMeters = 0.68f;
+    private float _alpha = 0.94f;
+    private volatile bool _layoutDirty;
+
+    // Native SteamVR controller double-tap (ApplicationMenu button) fallback when VRChat OSC is off
+    private readonly bool[] _prevMenuPressed = new bool[64];
+    private long _lastMenuTapTick;
+    private long _lastControllerFireTick;
+    private EventWaitHandle? _toggleSignalEvent;
 
     public OpenVROverlay() : base(ApplicationType.Overlay)
     {
         OverlayLog.Write("OpenVR initialized; creating kikitan-overlay");
 
         _overlay = new OVRSharp.Overlay("kikitan-overlay", "Kikitan Overlay");
-        _overlay.WidthInMeters = 0.68f;
-        _overlay.Alpha = 0.94f;
+        _overlay.WidthInMeters = _widthInMeters;
+        _overlay.Alpha = _alpha;
         _overlay.SetFlag(VROverlayFlags.IsPremultiplied, true);
         _overlay.SetFlag(VROverlayFlags.SendVRSmoothScrollEvents, false);
+        try
+        {
+            _toggleSignalEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "KikitanVrControllerToggleEvent");
+        }
+        catch { }
         UpdateOverlayTransforms();
+    }
+
+    public void UpdateLayout(int distanceCm, int verticalCm, int horizontalCm, int widthCm, int opacityPercent)
+    {
+        float dist = -Math.Clamp(distanceCm <= 0 ? 150 : distanceCm, 80, 250) / 100f;
+        float vert = Math.Clamp(verticalCm, -80, 60) / 100f;
+        float horiz = Math.Clamp(horizontalCm, -60, 60) / 100f;
+        float width = Math.Clamp(widthCm <= 0 ? 68 : widthCm, 35, 120) / 100f;
+        float alpha = Math.Clamp(0.55f + (Math.Clamp(opacityPercent, 0, 100) / 100f) * 0.45f, 0.55f, 1.0f);
+
+        lock (_frameLock)
+        {
+            if (MathF.Abs(dist - _overlayDistance) > 0.005f ||
+                MathF.Abs(vert - _verticalOffset) > 0.005f ||
+                MathF.Abs(horiz - _horizontalOffset) > 0.005f ||
+                MathF.Abs(width - _widthInMeters) > 0.005f ||
+                MathF.Abs(alpha - _alpha) > 0.01f)
+            {
+                _overlayDistance = dist;
+                _verticalOffset = vert;
+                _horizontalOffset = horiz;
+                _widthInMeters = width;
+                _alpha = alpha;
+                _layoutDirty = true;
+                _signal.Set();
+            }
+        }
     }
 
     private void UpdateOverlayTransforms()
     {
         if (OpenVR.Overlay == null) return;
 
+        _overlay.WidthInMeters = _widthInMeters;
+        _overlay.Alpha = _alpha;
+
         var overlayTransform = new HmdMatrix34_t
         {
-            m0 = 1, m1 = 0, m2 = 0, m3 = 0f,
+            m0 = 1, m1 = 0, m2 = 0, m3 = _horizontalOffset,
             m4 = 0, m5 = 1, m6 = 0, m7 = _verticalOffset,
             m8 = 0, m9 = 0, m10 = 1, m11 = _overlayDistance
         };
 
         OpenVR.Overlay.SetOverlayTransformTrackedDeviceRelative(
             _overlay.Handle, OpenVR.k_unTrackedDeviceIndex_Hmd, ref overlayTransform);
+    }
+
+    private void PollNativeControllerDoubleTap()
+    {
+        var sys = OpenVR.System;
+        if (sys == null || _toggleSignalEvent == null) return;
+
+        ulong menuMask = 1UL << (int)EVRButtonId.k_EButton_ApplicationMenu;
+        uint stateSize = (uint)Marshal.SizeOf<VRControllerState_t>();
+        long now = Environment.TickCount64;
+
+        for (uint idx = 1; idx < OpenVR.k_unMaxTrackedDeviceCount && idx < 64; idx++)
+        {
+            if (sys.GetTrackedDeviceClass(idx) != ETrackedDeviceClass.Controller) continue;
+            var state = default(VRControllerState_t);
+            if (!sys.GetControllerState(idx, ref state, stateSize)) continue;
+
+            bool pressed = (state.ulButtonPressed & menuMask) != 0;
+            bool wasPressed = _prevMenuPressed[idx];
+            _prevMenuPressed[idx] = pressed;
+
+            if (pressed && !wasPressed)
+            {
+                if (_lastMenuTapTick > 0 &&
+                    (now - _lastMenuTapTick) <= 550 &&
+                    (now - _lastControllerFireTick) > 1100)
+                {
+                    _lastMenuTapTick = 0;
+                    _lastControllerFireTick = now;
+                    OverlayLog.Write($"Native SteamVR controller double-tap detected (device={idx})");
+                    try { _toggleSignalEvent.Set(); } catch { }
+                }
+                else
+                {
+                    _lastMenuTapTick = now;
+                }
+            }
+        }
     }
 
     public void SetOverlayFrame(byte[] bgraPixels, int width, int height, int timeMs)
@@ -165,18 +248,25 @@ public class OpenVROverlay : Application, IDisposable
         {
             while (!_stopped)
             {
-                int waitMs = isVisible ? 200 : 1000;
-                _signal.WaitOne(waitMs);
+                _signal.WaitOne(50);
                 if (_stopped) break;
+
+                try { PollNativeControllerDoubleTap(); } catch { }
 
                 byte[]? bgraToSubmit = null;
                 int width = 0;
                 int height = 0;
                 bool clear = false;
+                bool applyLayout = false;
                 long hideAt;
 
                 lock (_frameLock)
                 {
+                    if (_layoutDirty)
+                    {
+                        applyLayout = true;
+                        _layoutDirty = false;
+                    }
                     if (_clearRequested)
                     {
                         clear = true;
@@ -191,6 +281,11 @@ public class OpenVROverlay : Application, IDisposable
                         _hasUpdate = false;
                     }
                     hideAt = _hideAtTick;
+                }
+
+                if (applyLayout)
+                {
+                    try { UpdateOverlayTransforms(); } catch { }
                 }
 
                 if (clear)
@@ -241,6 +336,8 @@ public class OpenVROverlay : Application, IDisposable
         try { _overlay.Destroy(); } catch { }
         try { _d3dPresenter?.Dispose(); } catch { }
         _d3dPresenter = null;
+        try { _toggleSignalEvent?.Dispose(); } catch { }
+        _toggleSignalEvent = null;
         try { Shutdown(); } catch { }
         OverlayLog.Write("OpenVR overlay resources released");
     }

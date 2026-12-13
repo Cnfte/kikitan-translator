@@ -1,6 +1,5 @@
 import * as React from "react";
 import {
-    Autocomplete,
     Button,
     CircularProgress,
     IconButton,
@@ -20,10 +19,45 @@ import {
 
 import { AnimatePresence, motion } from "framer-motion";
 import { app_state, custom_provider } from "../../util/constants";
-import { apiProviders } from "../../util/providers";
+import { apiProviders, keyOnlyProviders } from "../../util/providers";
 import { localization } from "../../util/localization";
 import { modelsResponse, openURL, requestModels, setConfig } from "../../util/photino";
-import { MD3_EMPHASIZED_EASE, SettingsSection } from "../../components/UiPrimitives";
+import {
+    MD3_EMPHASIZED_EASE,
+    Md3ModelPicker,
+    ModelOptionMeta,
+    SettingsSection,
+} from "../../components/UiPrimitives";
+
+const RECOMMENDED_MODELS: Record<string, ModelOptionMeta[]> = {
+    deepseek: [
+        { id: "deepseek-chat", badge: "极速推荐" },
+        { id: "deepseek-reasoner", badge: "深度推理" },
+    ],
+    openai: [
+        { id: "gpt-4o-mini", badge: "性价比" },
+        { id: "gpt-4.1-mini", badge: "低延迟" },
+        { id: "gpt-4o", badge: "高质量" },
+    ],
+    claude: [
+        { id: "claude-sonnet-4-5", badge: "均衡推荐" },
+        { id: "claude-3-5-haiku-latest", badge: "极速" },
+    ],
+    groq: [
+        { id: "qwen/qwen3.8-27b", badge: "多语推荐" },
+        { id: "llama-3.3-70b-versatile", badge: "通用" },
+        { id: "llama-3.1-8b-instant", badge: "毫秒级" },
+    ],
+    kimi: [
+        { id: "kimi-k2.6", badge: "推荐" },
+        { id: "moonshot-v1-8k", badge: "快速" },
+    ],
+    glm: [
+        { id: "glm-4-flash", badge: "免费极速" },
+        { id: "glm-4.5-air", badge: "均衡" },
+        { id: "glm-5.3", badge: "旗舰" },
+    ],
+};
 
 type provider_status = {
     loading: boolean;
@@ -53,6 +87,7 @@ type provider_card = {
     defaultBaseUrl: string;
     defaultModel: string;
     modelsHelpUrl: string;
+    forcedThinking: string[];
     isCustom: boolean;
     protocol?: string;
     onPatch: (patch: card_patch) => void;
@@ -101,6 +136,7 @@ export default function ApiSettings({ state }: { state: app_state }) {
             defaultBaseUrl: info.defaultBaseUrl,
             defaultModel: info.defaultModel,
             modelsHelpUrl: info.keyUrl,
+            forcedThinking: info.forcedThinking,
             isCustom: false,
             onPatch: (patch: card_patch) => {
                 if (patch.apiKey !== undefined) setConfig(info.keyField, patch.apiKey);
@@ -117,6 +153,7 @@ export default function ApiSettings({ state }: { state: app_state }) {
             defaultBaseUrl: provider.base_url,
             defaultModel: provider.model,
             modelsHelpUrl: "",
+            forcedThinking: [],
             isCustom: true,
             protocol: provider.protocol,
             onPatch: (patch: card_patch) => updateCustom(index, patch),
@@ -340,7 +377,7 @@ export default function ApiSettings({ state }: { state: app_state }) {
                         className="overflow-hidden"
                     >
                     <div
-                        className="px-4 pb-4 pt-3 border-t border-hairline flex flex-col gap-3"
+                        className="px-4 pb-4 pt-3.5 border-t border-hairline flex flex-col gap-3.5"
                         style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
                     >
                         <div className="flex items-center justify-between gap-2">
@@ -412,34 +449,34 @@ export default function ApiSettings({ state }: { state: app_state }) {
                             onChange={(e) => card.onPatch({ baseUrl: e.target.value })}
                         />
 
-                        <div className="flex gap-2 items-center">
+                        <div className="flex flex-col gap-2.5">
                             {card.isCustom && (
                                 <Select
                                     size="small"
-                                    sx={{ width: 130, height: 38 }}
+                                    sx={{ width: 160, height: 36 }}
                                     value={card.protocol ?? "openai"}
                                     onChange={(e) => card.onPatch({ protocol: e.target.value })}
                                 >
-                                    <MenuItem value="openai">OpenAI</MenuItem>
-                                    <MenuItem value="claude">Claude</MenuItem>
-                                    <MenuItem value="gemini">Gemini</MenuItem>
+                                    <MenuItem value="openai">OpenAI 兼容协议</MenuItem>
+                                    <MenuItem value="claude">Claude (Anthropic)</MenuItem>
+                                    <MenuItem value="gemini">Google Gemini</MenuItem>
                                 </Select>
                             )}
 
-                            <Autocomplete
-                                freeSolo
-                                size="small"
-                                fullWidth
-                                options={options}
+                            <Md3ModelPicker
+                                label={localization.model[language]}
                                 value={card.model}
-                                onInputChange={(_event, value) => card.onPatch({ model: value })}
-                                renderInput={(params) => (
-                                    <TextField
-                                        {...params}
-                                        label={localization.model[language]}
-                                        placeholder={card.defaultModel}
-                                    />
-                                )}
+                                defaultModel={card.defaultModel}
+                                models={options}
+                                recommended={card.isCustom ? [] : (RECOMMENDED_MODELS[card.key] ?? [])}
+                                forcedThinking={card.forcedThinking}
+                                loading={!!status?.loading}
+                                onChange={(model) => card.onPatch({ model })}
+                                onRefresh={
+                                    hasKey
+                                        ? () => loadModels(card, card.isCustom ? card.protocol : undefined)
+                                        : undefined
+                                }
                             />
                         </div>
                     </div>
@@ -454,9 +491,101 @@ export default function ApiSettings({ state }: { state: app_state }) {
         <div className="flex flex-col gap-6 max-w-2xl">
             <SettingsSection
                 title={localization.translator_settings[language]}
-                description="点击任意服务商展开编辑 API Key、Base URL 与模型（绿点表示已配置密钥）"
+                description="点击任意服务商展开编辑 API Key、Base URL 与搜索式模型选择器（绿点表示已配置密钥）"
             >
                 {cards.filter((c) => !c.isCustom).map(renderProviderRow)}
+                {keyOnlyProviders.map((kp) => {
+                    const val = (state.config[kp.keyField] as string) ?? "";
+                    const hasKey = val.trim().length > 0;
+                    const expanded = expandedKey === kp.id;
+                    return (
+                        <div key={kp.id}>
+                            <div
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => setExpandedKey(expanded ? null : kp.id)}
+                                onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === " ") {
+                                        e.preventDefault();
+                                        setExpandedKey(expanded ? null : kp.id);
+                                    }
+                                }}
+                                className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[var(--bg-surface-hover)] cursor-pointer"
+                            >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                    <span
+                                        className={`w-2 h-2 rounded-full shrink-0 ${
+                                            hasKey ? "bg-emerald-400" : "bg-zinc-500/40"
+                                        }`}
+                                    />
+                                    <div className="min-w-0">
+                                        <span className="text-[13px] font-semibold text-p truncate block">
+                                            {kp.name} Live
+                                        </span>
+                                        <p className="text-[11px] font-mono text-t truncate">{kp.fixedModel}</p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                    <span
+                                        className={`px-2 py-0.5 rounded-md text-[11px] ${
+                                            hasKey ? "status-pill-green font-medium" : "status-pill-neutral"
+                                        }`}
+                                    >
+                                        {hasKey ? localization.configured[language] : localization.api_key_not_set[language]}
+                                    </span>
+                                    <ExpandMoreIcon
+                                        sx={{
+                                            fontSize: 18,
+                                            color: "var(--text-tertiary)",
+                                            transform: expanded ? "rotate(180deg)" : "rotate(0deg)",
+                                            transition: "transform 160ms ease",
+                                        }}
+                                    />
+                                </div>
+                            </div>
+                            <AnimatePresence initial={false}>
+                                {expanded && (
+                                    <motion.div
+                                        key="kp-panel"
+                                        initial={{ height: 0, opacity: 0 }}
+                                        animate={{ height: "auto", opacity: 1 }}
+                                        exit={{ height: 0, opacity: 0 }}
+                                        transition={{ duration: 0.22, ease: MD3_EMPHASIZED_EASE }}
+                                        className="overflow-hidden"
+                                    >
+                                        <div
+                                            className="px-4 pb-4 pt-3 border-t border-hairline flex flex-col gap-3"
+                                            style={{ backgroundColor: "var(--md-sys-color-surface-container)" }}
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="text-[11px] text-s">
+                                                    用于 Gemini Live 语音识别与内置同声传译
+                                                </span>
+                                                <Tooltip title={localization.get_api_key[language]}>
+                                                    <IconButton
+                                                        size="small"
+                                                        sx={{ color: "var(--text-secondary)", "&:hover": { color: "var(--accent)" } }}
+                                                        onClick={() => openURL(kp.keyUrl)}
+                                                    >
+                                                        <KeyIcon sx={{ fontSize: 16 }} />
+                                                    </IconButton>
+                                                </Tooltip>
+                                            </div>
+                                            <TextField
+                                                size="small"
+                                                type="password"
+                                                fullWidth
+                                                label={localization.api_key[language]}
+                                                value={val}
+                                                onChange={(e) => setConfig(kp.keyField, e.target.value)}
+                                            />
+                                        </div>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+                        </div>
+                    );
+                })}
             </SettingsSection>
 
             <SettingsSection

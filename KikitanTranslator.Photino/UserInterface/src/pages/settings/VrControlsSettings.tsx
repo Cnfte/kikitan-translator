@@ -8,7 +8,7 @@ import {
 import { app_state, hotkey_bindings } from "../../util/constants";
 import { localization } from "../../util/localization";
 import { setConfig, setHotkeyRecording } from "../../util/photino";
-import { Md3Slider, SettingsRow, SettingsSection, SwitchControl } from "../../components/UiPrimitives";
+import { Md3Slider, SectionNotice, SettingsRow, SettingsSection, SwitchControl } from "../../components/UiPrimitives";
 
 type HotkeyField =
     | "ptt_key"
@@ -175,16 +175,127 @@ export default function VrControlsSettings({ state }: { state: app_state }) {
         "quick_phrase_1", "quick_phrase_2", "quick_phrase_3", "quick_phrase_4", "quick_phrase_5",
     ];
 
+    const oscPackets = state.osc_packets_received ?? 0;
+    const vrcRunning = !!state.osc_vrchat_running;
+    const vrcOscDisabled = !!state.osc_vrchat_osc_disabled;
+    const steamVrRunning = !!state.osc_steamvr_running;
+    const lastMuteDelta = state.osc_last_mute_delta_ms ?? -1;
+
     return (
         <div className="flex flex-col gap-6 max-w-2xl">
-            {/* 1. VR Headset Hands-Free Controls */}
-            <SettingsSection title={localization.vr_handsfree_title[lang]}>
+            {/* 0. Live VRChat OSC & SteamVR Diagnostics */}
+            <SettingsSection
+                title={localization.osc_diag_title[lang]}
+                description={localization.osc_diag_desc[lang]}
+            >
+                <div className="px-4 py-3.5 flex flex-col gap-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <div
+                            className="rounded-xl px-3 py-2 flex flex-col gap-0.5 border"
+                            style={{
+                                backgroundColor: "var(--md-sys-color-surface-container)",
+                                borderColor: "var(--md-sys-color-outline-variant)",
+                            }}
+                        >
+                            <span className="text-[10.5px] text-s">VRChat 进程</span>
+                            <span
+                                className="text-[12.5px] font-semibold"
+                                style={{
+                                    color: vrcRunning ? "var(--status-green)" : "var(--md-sys-color-on-surface-variant)",
+                                }}
+                            >
+                                {vrcRunning ? "运行中" : "未启动"}
+                            </span>
+                        </div>
+                        <div
+                            className="rounded-xl px-3 py-2 flex flex-col gap-0.5 border"
+                            style={{
+                                backgroundColor: "var(--md-sys-color-surface-container)",
+                                borderColor: "var(--md-sys-color-outline-variant)",
+                            }}
+                        >
+                            <span className="text-[10.5px] text-s">收到 OSC 包</span>
+                            <span
+                                className="text-[12.5px] font-mono font-semibold"
+                                style={{
+                                    color: oscPackets > 0 ? "var(--status-green)" : "var(--md-sys-color-on-surface-variant)",
+                                }}
+                            >
+                                {oscPackets} pkts
+                            </span>
+                        </div>
+                        <div
+                            className="rounded-xl px-3 py-2 flex flex-col gap-0.5 border"
+                            style={{
+                                backgroundColor: "var(--md-sys-color-surface-container)",
+                                borderColor: "var(--md-sys-color-outline-variant)",
+                            }}
+                        >
+                            <span className="text-[10.5px] text-s">
+                                {lastMuteDelta >= 0 ? "双击静音间隔" : "VRChat 静音"}
+                            </span>
+                            <span className="text-[12.5px] font-mono font-semibold text-p">
+                                {lastMuteDelta >= 0 ? `${lastMuteDelta} ms` : (state.is_muted ? "已静音" : "未静音")}
+                            </span>
+                        </div>
+                        <div
+                            className="rounded-xl px-3 py-2 flex flex-col gap-0.5 border"
+                            style={{
+                                backgroundColor: "var(--md-sys-color-surface-container)",
+                                borderColor: "var(--md-sys-color-outline-variant)",
+                            }}
+                        >
+                            <span className="text-[10.5px] text-s">SteamVR 原生</span>
+                            <span
+                                className="text-[12.5px] font-semibold"
+                                style={{
+                                    color: steamVrRunning ? "var(--status-green)" : "var(--md-sys-color-on-surface-variant)",
+                                }}
+                            >
+                                {steamVrRunning ? "已连接" : "未检测"}
+                            </span>
+                        </div>
+                    </div>
+
+                    {vrcOscDisabled ? (
+                        <SectionNotice tone="warning">
+                            检测到 VRChat 日志显示 OSC 未开启（OSC enabled: False），VRChat 当前不会向翻译器推送静音键事件。
+                            请在 VRChat 中按 R 键（或打开手部圆盘菜单）→ Options → OSC → 将 Enabled 设为开启；
+                            或直接开启下方「SteamVR 手柄原生双击菜单键」开关，免 OSC 同样可一键开关翻译。
+                        </SectionNotice>
+                    ) : oscPackets > 0 ? (
+                        <SectionNotice tone="success">
+                            OSC 双向通道工作正常：已实时收到来自 VRChat 的 {oscPackets} 条参数事件，双击静音键与 Avatar 菜单控制均可正常触发。
+                        </SectionNotice>
+                    ) : (
+                        <SectionNotice tone="info">
+                            进入 VRChat 并确保圆盘菜单 Options → OSC → Enabled 已打开后，切换一次麦克风静音即可看到 OSC 计数增加。
+                        </SectionNotice>
+                    )}
+                </div>
+            </SettingsSection>
+
+            {/* 1. VR Headset Hands-Free Controls (Opt-In to Avoid Disrupting Everyday Chat) */}
+            <SettingsSection
+                title={localization.vr_handsfree_title[lang]}
+                description="以下免切桌面触发项默认关闭，避免日常中文聊天或连按手柄时误开启翻译；有 VR 跨语种交流需求时按需开启"
+            >
+                <SettingsRow
+                    label={localization.vr_native_controller_toggle[lang]}
+                    description={localization.vr_native_controller_toggle_desc[lang]}
+                    control={
+                        <SwitchControl
+                            checked={!!state.config.vr_native_controller_toggle}
+                            onChange={(val) => setConfig("vr_native_controller_toggle", val)}
+                        />
+                    }
+                />
                 <SettingsRow
                     label={localization.vr_mute_double_tap[lang]}
                     description={localization.vr_mute_double_tap_desc[lang]}
                     control={
                         <SwitchControl
-                            checked={state.config.vr_mute_double_tap_toggle ?? true}
+                            checked={!!state.config.vr_mute_double_tap_toggle}
                             onChange={(val) => setConfig("vr_mute_double_tap_toggle", val)}
                         />
                     }
@@ -194,7 +305,7 @@ export default function VrControlsSettings({ state }: { state: app_state }) {
                     description={localization.vr_voice_commands_desc[lang]}
                     control={
                         <SwitchControl
-                            checked={state.config.vr_voice_commands_enabled ?? true}
+                            checked={!!state.config.vr_voice_commands_enabled}
                             onChange={(val) => setConfig("vr_voice_commands_enabled", val)}
                         />
                     }
@@ -228,7 +339,7 @@ export default function VrControlsSettings({ state }: { state: app_state }) {
                     description={localization.disable_kikitan_when_muted_tooltip[lang]}
                     control={
                         <SwitchControl
-                            checked={!!state.config.disable_when_muted}
+                            checked={state.config.disable_when_muted ?? true}
                             onChange={(val) => setConfig("disable_when_muted", val)}
                         />
                     }

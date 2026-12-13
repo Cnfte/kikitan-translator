@@ -43,6 +43,12 @@ public class AppState
     [JsonProperty("is_muted")] public bool IsMuted;
     [JsonProperty("ptt_active")] public bool PttActive;
     [JsonProperty("supports_window_backdrop")] public bool SupportsWindowBackdrop = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621);
+    [JsonProperty("osc_packets_received")] public int OscPacketsReceived;
+    [JsonProperty("osc_vrchat_running")] public bool OscVrChatRunning;
+    [JsonProperty("osc_vrchat_osc_disabled")] public bool OscVrChatOscDisabled;
+    [JsonProperty("osc_last_mute_delta_ms")] public long OscLastMuteDeltaMs = -1;
+    [JsonProperty("osc_steamvr_running")] public bool OscSteamVrRunning;
+    [JsonProperty("last_latency_ms")] public long LastLatencyMs;
 }
 
 public class RecognitionData
@@ -81,6 +87,11 @@ public class Manager
     private readonly object _standbyLock = new();
     private Bing? _standbyWakeRecognizer;
     private volatile bool _isShuttingDown;
+    private volatile bool _ttsPlaying;
+    private CancellationTokenSource? _ttsEchoResumeCts;
+    private EventWaitHandle? _vrControllerToggleEvent;
+    private CancellationTokenSource? _vrControllerCts;
+    private Thread? _vrControllerThread;
 
     private Connector _connector;
 
@@ -89,6 +100,10 @@ public class Manager
     public void Shutdown()
     {
         _isShuttingDown = true;
+        try { _vrControllerCts?.Cancel(); } catch { }
+        try { _vrControllerToggleEvent?.Dispose(); } catch { }
+        try { _vrControllerCts?.Dispose(); } catch { }
+        try { _ttsEchoResumeCts?.Cancel(); _ttsEchoResumeCts?.Dispose(); } catch { }
         try { StopStandbyVoiceListener(); } catch { }
         try { Stop(startStandby: false); } catch { }
         try { _oscWatcher?.Dispose(); } catch { }
@@ -144,9 +159,40 @@ public class Manager
         _connector = connector;
 
         _mic.SetPushToTalkMode(AppConfig.ConfigObject.Hotkeys.PttEnabled);
+        _mic.OnAudioLevelChanged += level => SendMicLevel(level);
         _ttsService.IsVrChatMuted = () => _appState.IsMuted;
         _ttsService.OnError += msg => SendNotification(msg, 1);
-        _ttsService.OnPlaybackStateChanged += playing => _passthroughMixer.SetTtsPlaying(playing);
+        _ttsService.OnPlaybackStateChanged += playing =>
+        {
+            _passthroughMixer.SetTtsPlaying(playing);
+            _ttsPlaying = playing;
+            if (playing)
+            {
+                try { _ttsEchoResumeCts?.Cancel(); } catch { }
+                if (AppConfig.ConfigObject.TtsEchoGuard)
+                {
+                    _loopback.Pause();
+                }
+            }
+            else
+            {
+                var cts = new CancellationTokenSource();
+                var prev = Interlocked.Exchange(ref _ttsEchoResumeCts, cts);
+                try { prev?.Cancel(); prev?.Dispose(); } catch { }
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await Task.Delay(350, cts.Token);
+                        if (!_ttsPlaying && !_isShuttingDown)
+                        {
+                            _loopback.Resume();
+                        }
+                    }
+                    catch (OperationCanceledException) { }
+                });
+            }
+        };
         _passthroughMixer.OnWarning += msg => SendNotification(msg, 1);
         _passthroughMixer.SyncWithConfig();
 
@@ -265,11 +311,31 @@ public class Manager
                     SoundFeedback.PlaySwitch();
                 }
             };
+            _oscWatcher.DiagnosticsChanged += diag =>
+            {
+                _appState.OscPacketsReceived = diag.PacketsReceived;
+                _appState.OscVrChatRunning = diag.VrChatRunning;
+                _appState.OscVrChatOscDisabled = diag.VrChatOscDisabledInLog;
+                _appState.OscLastMuteDeltaMs = diag.LastMuteDeltaMs;
+                _appState.OscSteamVrRunning = diag.SteamVrRunning;
+                SendUpdateToUI();
+            };
             _oscWatcher.Start();
+            var initDiag = _oscWatcher.GetDiagnostics();
+            _appState.OscPacketsReceived = initDiag.PacketsReceived;
+            _appState.OscVrChatRunning = initDiag.VrChatRunning;
+            _appState.OscVrChatOscDisabled = initDiag.VrChatOscDisabledInLog;
+            _appState.OscLastMuteDeltaMs = initDiag.LastMuteDeltaMs;
+            _appState.OscSteamVrRunning = initDiag.SteamVrRunning;
         }
         catch (Exception ex)
         {
             Log.Warning($"[APP] OscWatcher failed to start: {ex.Message}");
+        }
+
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+        {
+            StartVrControllerToggleListener();
         }
 
         // Start free local standby voice-command listener shortly after launch when VR voice commands are enabled
@@ -357,26 +423,25 @@ public class Manager
         {
             VoiceCommandInterceptor = TryHandleVoiceCommand
         };
+        _microphoneKikitan.OnTranslationLatencyMs += SendLatencyMs;
         _microphoneKikitan.AddOutput(new Custom((recognized, translated, final) =>
         {
             if (!_running) return;
             SendRecognitionData(recognized, translated, final);
             UpdateOverlaySpeaker(isOther: false, recognized, translated, final);
         }, false));
-        if (AppConfig.ConfigObject.SendToChatbox)
+        _microphoneKikitan.AddOutput(new Custom((r, t, f) =>
         {
-            _microphoneKikitan.AddOutput(new Custom((r, t, f) =>
+            if (!_running) return;
+            if (!AppConfig.ConfigObject.SendToChatbox) return;
+            if (AppConfig.ConfigObject.DisableWhenMuted && _appState.IsMuted)
             {
-                if (!_running) return;
-                if (AppConfig.ConfigObject.DisableWhenMuted && _appState.IsMuted)
-                {
-                    if (f) Log.Debug("[OSC]  Final chatbox output skipped: VRChat microphone is muted");
-                    return;
-                }
-                
-                _chatbox.Send(r, t, f);
-            }, true));
-        }
+                if (f) Log.Debug("[OSC]  Final chatbox output skipped: VRChat microphone is muted");
+                return;
+            }
+            
+            _chatbox.Send(r, t, f);
+        }, true));
 
         // Foreign language TTS output (virtual microphone + optional local monitor + OSC auto-mic)
         _microphoneKikitan.AddOutput(new Custom((r, t, f) =>
@@ -443,6 +508,7 @@ public class Manager
             }
             
             _desktopKikitan = new Kikitan(rDesktop, _translator, new ErrorHandler(_connector), true);
+            _desktopKikitan.OnTranslationLatencyMs += SendLatencyMs;
             Log.Information($"[APP] Desktop pipeline starting: recognizer={rDesktop.GetType().Name}, autoDetect={AppConfig.ConfigObject.DesktopAutoDetect}, overlayAvailable={_writer != null}");
             if (_writer != null)
             {
@@ -1095,6 +1161,89 @@ public class Manager
             }));
     }
 
+    private void StartVrControllerToggleListener()
+    {
+        try
+        {
+            _vrControllerToggleEvent = new EventWaitHandle(false, EventResetMode.AutoReset, "KikitanVrControllerToggleEvent");
+            _vrControllerCts = new CancellationTokenSource();
+            var token = _vrControllerCts.Token;
+            var evt = _vrControllerToggleEvent;
+
+            _vrControllerThread = new Thread(() =>
+            {
+                WaitHandle[] handles = [token.WaitHandle, evt];
+                while (!token.IsCancellationRequested && !_isShuttingDown)
+                {
+                    try
+                    {
+                        int signalled = WaitHandle.WaitAny(handles);
+                        if (signalled == 0) break;
+                        if (_isShuttingDown || !AppConfig.ConfigObject.VrNativeControllerToggle) continue;
+
+                        Log.Information($"[VR-CTRL] SteamVR native controller double-tap triggered: running={_running}");
+                        _ = Task.Run(() =>
+                        {
+                            if (_running)
+                            {
+                                Stop();
+                                SoundFeedback.PlayOff();
+                                SendNotification("SteamVR 手柄双击菜单键：已暂停翻译", 0);
+                            }
+                            else
+                            {
+                                Start();
+                                SoundFeedback.PlayOn();
+                                SendNotification("SteamVR 手柄双击菜单键：已开启实时翻译", 3);
+                            }
+                        });
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log.Debug($"[VR-CTRL] Listener wait warning: {ex.Message}");
+                    }
+                }
+            })
+            {
+                IsBackground = true,
+                Name = "SteamVR Controller Toggle Listener"
+            };
+            _vrControllerThread.Start();
+            Log.Information("[VR-CTRL] Listening on SteamVR native controller toggle event (KikitanVrControllerToggleEvent)");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning($"[VR-CTRL] Unable to open native controller toggle event: {ex.Message}");
+        }
+    }
+
+    private void SendMicLevel(int level)
+    {
+        if (!_connector.WebViewReady || _connector.WindowClosing) return;
+        _connector.Send(
+            JsonConvert.SerializeObject(new Message
+            {
+                Method = "mic_level",
+                Data = JsonConvert.SerializeObject(new { level })
+            }));
+    }
+
+    private void SendLatencyMs(long ms)
+    {
+        _appState.LastLatencyMs = ms;
+        if (!_connector.WebViewReady || _connector.WindowClosing) return;
+        _connector.Send(
+            JsonConvert.SerializeObject(new Message
+            {
+                Method = "latency",
+                Data = JsonConvert.SerializeObject(new { ms })
+            }));
+    }
+
     private void SendMicChanged()
     {
         _connector.Send(
@@ -1138,7 +1287,12 @@ public class Manager
             opacity: cfg.GlassOpacity,
             uiLangCode: GetUiLangCode(cfg.Language),
             position: cfg.OverlayPosition,
-            scalePercent: cfg.OverlayScale);
+            scalePercent: cfg.OverlayScale,
+            overlayTranslationOnly: cfg.OverlayTranslationOnly,
+            vrDistanceCm: cfg.VrOverlayDistance,
+            vrVerticalCm: cfg.VrOverlayVertical,
+            vrHorizontalCm: cfg.VrOverlayHorizontal,
+            vrWidthCm: cfg.VrOverlayWidth);
     }
 
     public void PreviewOverlay()
@@ -1152,7 +1306,11 @@ public class Manager
         _writer.ClearHistory();
 
         void SendDemo(bool isOther, string orig, string trans) =>
-            _writer.PushEvent(isOther, orig, trans, true, true, cfg.LightMode, false, noSpace, cfg.GlassOpacity, uiLang, cfg.OverlayPosition, cfg.OverlayScale);
+            _writer.PushEvent(
+                isOther, orig, trans, true, true, cfg.LightMode, false, noSpace,
+                cfg.GlassOpacity, uiLang, cfg.OverlayPosition, cfg.OverlayScale,
+                cfg.OverlayTranslationOnly,
+                cfg.VrOverlayDistance, cfg.VrOverlayVertical, cfg.VrOverlayHorizontal, cfg.VrOverlayWidth);
 
         SendDemo(true, "Hey there, welcome to this VRChat world!", "你好呀，欢迎来到这个 VRChat 世界！");
         SendDemo(false, "谢谢！这里的灯光效果和音乐真不错。", "Thanks! The lighting and music here are super nice.");
@@ -1176,7 +1334,12 @@ public class Manager
             opacity: cfg.GlassOpacity,
             uiLangCode: GetUiLangCode(cfg.Language),
             position: cfg.OverlayPosition,
-            scalePercent: cfg.OverlayScale);
+            scalePercent: cfg.OverlayScale,
+            overlayTranslationOnly: cfg.OverlayTranslationOnly,
+            vrDistanceCm: cfg.VrOverlayDistance,
+            vrVerticalCm: cfg.VrOverlayVertical,
+            vrHorizontalCm: cfg.VrOverlayHorizontal,
+            vrWidthCm: cfg.VrOverlayWidth);
     }
 
     private static bool IsNoSpaceLanguage(ConfigObject cfg) =>

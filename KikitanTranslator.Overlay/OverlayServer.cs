@@ -24,7 +24,11 @@ public class OverlayServer
 
     private bool _desktopEnabled = true;
     private int _overlayPosition;
-    private BubbleTheme _theme = new(false, 55, 0, false, true, 100);
+    private int _vrDistanceCm = 150;
+    private int _vrVerticalCm = -42;
+    private int _vrHorizontalCm;
+    private int _vrWidthCm = 68;
+    private BubbleTheme _theme = new(false, 55, 0, false, true, 100, false);
     private bool _hasShownOnce;
     private bool _loopsStarted;
 
@@ -69,6 +73,10 @@ public class OverlayServer
                     try
                     {
                         var vr = new OpenVROverlay();
+                        lock (_stateLock)
+                        {
+                            vr.UpdateLayout(_vrDistanceCm, _vrVerticalCm, _vrHorizontalCm, _vrWidthCm, _theme.GlassOpacity);
+                        }
                         _openVrOverlay = vr;
                         _ = Task.Run(vr.ImageLoop);
                         OverlayLog.Write("SteamVR detected; VR overlay attached");
@@ -143,13 +151,21 @@ public class OverlayServer
 
                     _desktopEnabled = update.Header.HasFlag(OverlayPipeHeader.FlagDesktopEnabled);
                     _overlayPosition = Math.Clamp(update.Header.Position, 0, 5);
+                    _vrDistanceCm = update.Header.VrDistanceCm > 0 ? update.Header.VrDistanceCm : 150;
+                    _vrVerticalCm = update.Header.VrVerticalCm;
+                    _vrHorizontalCm = update.Header.VrHorizontalCm;
+                    _vrWidthCm = update.Header.VrWidthCm > 0 ? update.Header.VrWidthCm : 68;
+
                     _theme = new BubbleTheme(
                         LightMode: update.Header.HasFlag(OverlayPipeHeader.FlagLightMode),
                         GlassOpacity: update.Header.Opacity,
                         UiLangCode: update.Header.UiLangCode,
                         SpeechToTextOnly: update.Header.HasFlag(OverlayPipeHeader.FlagSpeechToTextOnly),
                         NoLanguageSpace: update.Header.HasFlag(OverlayPipeHeader.FlagNoLanguageSpace),
-                        ScalePercent: update.Header.ScalePercent > 0 ? update.Header.ScalePercent : 100);
+                        ScalePercent: update.Header.ScalePercent > 0 ? update.Header.ScalePercent : 100,
+                        OverlayTranslationOnly: update.Header.HasFlag(OverlayPipeHeader.FlagOverlayTranslationOnly));
+
+                    _openVrOverlay?.UpdateLayout(_vrDistanceCm, _vrVerticalCm, _vrHorizontalCm, _vrWidthCm, _theme.GlassOpacity);
 
                     bool themeChanged = _theme != prevTheme;
                     bool desktopPrefsChanged = themeChanged || _desktopEnabled != prevDesktopEnabled || _overlayPosition != prevPosition;
@@ -191,6 +207,11 @@ public class OverlayServer
 
             lock (_stateLock)
             {
+                // Pause auto-hide while the user is hovering the mouse over the PC subtitle card to read back
+                if (_entries.Count > 0 && _form?.IsCursorOverCard() == true)
+                {
+                    _lastActivityTick = now;
+                }
                 // Auto-hide and reset conversation after prolonged silence
                 if (_entries.Count > 0 && _lastActivityTick > 0 && (now - _lastActivityTick) >= IdleHideMs)
                 {

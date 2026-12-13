@@ -5,6 +5,17 @@ namespace KikitanTranslator.Overlay;
 public partial class Form1 : Form
 {
     private readonly Rectangle _workArea;
+    private Rectangle _lastPresentedBounds;
+    private volatile bool _isVisibleFlag;
+
+    public bool IsCursorOverCard()
+    {
+        if (!_isVisibleFlag) return false;
+        var b = _lastPresentedBounds;
+        if (b.Width <= 0 || b.Height <= 0) return false;
+        var pos = Cursor.Position;
+        return b.Contains(pos);
+    }
 
     public Form1(Rectangle workArea)
     {
@@ -88,6 +99,8 @@ public partial class Form1 : Form
                 oldBitmap = SelectObject(memDc, hBitmap);
 
                 if (!Visible) Visible = true;
+                _lastPresentedBounds = new Rectangle(x, y, width, height);
+                _isVisibleFlag = true;
 
                 var ptDst = new POINT(x, y);
                 var ptSrc = new POINT(0, 0);
@@ -127,6 +140,8 @@ public partial class Form1 : Form
 
         void HideSafe()
         {
+            _isVisibleFlag = false;
+            _lastPresentedBounds = Rectangle.Empty;
             if (!IsDisposed && Visible) Visible = false;
         }
 

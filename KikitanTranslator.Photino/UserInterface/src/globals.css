@@ -337,7 +337,7 @@ input[type="range"].md3-slider:active::-webkit-slider-thumb {
    ========================================================================== */
 
 .MuiOutlinedInput-root {
-  background-color: var(--md-sys-color-surface-container-highest) !important;
+  background-color: var(--md-sys-color-surface-container-low) !important;
   color: var(--md-sys-color-on-surface) !important;
   border-radius: var(--md-sys-shape-corner-medium) !important;
   font-size: 0.8125rem !important;
@@ -455,4 +455,8 @@ input[type="range"].md3-slider:active::-webkit-slider-thumb {
 
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--md-sys-color-outline);
+}
+
+.font-mono {
+  font-family: "Cascadia Code", Consolas, "SFMono-Regular", Menlo, monospace !important;
 }

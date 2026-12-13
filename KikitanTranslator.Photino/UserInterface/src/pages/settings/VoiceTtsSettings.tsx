@@ -49,6 +49,17 @@ export default function VoiceTtsSettings({ state }: { state: app_state }) {
                 />
 
                 <SettingsRow
+                    label={localization.tts_echo_guard[lang]}
+                    description={localization.tts_echo_guard_desc[lang]}
+                    control={
+                        <SwitchControl
+                            checked={state.config.tts_echo_guard ?? true}
+                            onChange={(val) => setConfig("tts_echo_guard", val)}
+                        />
+                    }
+                />
+
+                <SettingsRow
                     label={localization.tts_provider_label[lang]}
                     control={
                         <Select

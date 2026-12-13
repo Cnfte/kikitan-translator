@@ -48,6 +48,7 @@ public struct OverlayPipeHeader
     public const int FlagLightMode = 1 << 1;
     public const int FlagSpeechToTextOnly = 1 << 2;
     public const int FlagNoLanguageSpace = 1 << 3;
+    public const int FlagOverlayTranslationOnly = 1 << 4;
 
     public int HeaderCounter;
     public int LatestEventId;
@@ -57,6 +58,10 @@ public struct OverlayPipeHeader
     public int UiLangCode;
     public int Position;
     public int ScalePercent;
+    public int VrDistanceCm;
+    public int VrVerticalCm;
+    public int VrHorizontalCm;
+    public int VrWidthCm;
 
     public readonly bool HasFlag(int flag) => (Flags & flag) != 0;
 }

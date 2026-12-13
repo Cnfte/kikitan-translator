@@ -10,7 +10,8 @@ public readonly record struct BubbleTheme(
     int UiLangCode,
     bool SpeechToTextOnly,
     bool NoLanguageSpace,
-    int ScalePercent = 100);
+    int ScalePercent = 100,
+    bool OverlayTranslationOnly = false);
 
 public sealed record OverlayChatEntry(
     bool IsOther,
@@ -150,17 +151,25 @@ public static class OverlayBubbleRenderer
 
             if (entry.IsOther)
             {
-                // Reference wireframe rule: 对方 -> Translation BIG on top, Original SMALL below
+                // 对方 -> Translation BIG on top, Original SMALL below (or hidden when OverlayTranslationOnly)
                 primary = !string.IsNullOrEmpty(cleanTrans) ? cleanTrans : cleanOrig;
-                secondary = !string.IsNullOrEmpty(cleanTrans) && !string.IsNullOrEmpty(cleanOrig) ? cleanOrig : "";
+                secondary = !theme.OverlayTranslationOnly && !string.IsNullOrEmpty(cleanTrans) && !string.IsNullOrEmpty(cleanOrig) ? cleanOrig : "";
                 prefix = otherPrefix;
                 accent = otherAccent;
             }
             else
             {
-                // Reference wireframe rule: 我 -> Original BIG on top, Translation SMALL below
-                primary = !string.IsNullOrEmpty(cleanOrig) ? cleanOrig : cleanTrans;
-                secondary = !string.IsNullOrEmpty(cleanOrig) && !string.IsNullOrEmpty(cleanTrans) ? cleanTrans : "";
+                // 我 -> Original BIG on top, Translation SMALL below (or Translation-only when enabled)
+                if (theme.OverlayTranslationOnly && !string.IsNullOrEmpty(cleanTrans))
+                {
+                    primary = cleanTrans;
+                    secondary = "";
+                }
+                else
+                {
+                    primary = !string.IsNullOrEmpty(cleanOrig) ? cleanOrig : cleanTrans;
+                    secondary = !theme.OverlayTranslationOnly && !string.IsNullOrEmpty(cleanOrig) && !string.IsNullOrEmpty(cleanTrans) ? cleanTrans : "";
+                }
                 prefix = selfPrefix;
                 accent = selfAccent;
             }
@@ -225,17 +234,17 @@ public static class OverlayBubbleRenderer
         var canvas = surface.Canvas;
         canvas.Clear(SKColors.Transparent);
 
-        float cornerRadius = MathF.Min(10f * scale, MathF.Min(cardW, cardH) * 0.25f);
+        float cornerRadius = MathF.Min(14f * scale, MathF.Min(cardW, cardH) * 0.28f);
         // Anchor VR card at bottom-center of the fixed transparent canvas so sentences grow smoothly upward
         int cardLeft = encodePngForVr ? (totalW - cardW) / 2 : marginInt;
         int cardTop = encodePngForVr ? (totalH - marginInt - cardH) : marginInt;
         var cardRect = new SKRect(cardLeft, cardTop, cardLeft + cardW, cardTop + cardH);
         using var rrect = new SKRoundRect(cardRect, cornerRadius, cornerRadius);
 
-        // Flat matte card surface calibrated by opacity (no gradients or drop shadows)
+        // Material 3 tonal card surface calibrated by opacity
         float alphaFactor = Math.Clamp(theme.GlassOpacity, 0, 100) / 100f;
-        byte fillAlpha = (byte)Math.Round(125 + alphaFactor * 125);
-        SKColor flatFill = light ? new SKColor(0xFA, 0xFA, 0xFB, fillAlpha) : new SKColor(0x14, 0x14, 0x18, fillAlpha);
+        byte fillAlpha = (byte)Math.Round(130 + alphaFactor * 120);
+        SKColor flatFill = light ? new SKColor(0xFA, 0xF7, 0xFF, fillAlpha) : new SKColor(0x1B, 0x19, 0x20, fillAlpha);
 
         using (var bgPaint = new SKPaint
         {

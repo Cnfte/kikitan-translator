@@ -1,9 +1,18 @@
-﻿using BuildSoft.OscCore;
+﻿using System.Diagnostics;
+using System.IO;
+using BuildSoft.OscCore;
 using KikitanTranslator.Base.Outputs;
 using Serilog;
 using VRC.OSCQuery;
 
 namespace KikitanTranslator.Photino;
+
+public sealed record OscDiagnosticInfo(
+    int PacketsReceived,
+    bool VrChatRunning,
+    bool VrChatOscDisabledInLog,
+    long LastMuteDeltaMs,
+    bool SteamVrRunning);
 
 public class OscWatcher : IDisposable
 {
@@ -16,6 +25,13 @@ public class OscWatcher : IDisposable
 
     private long _lastMuteChangeTick;
     private long _lastDoubleTapFireTick;
+    private long _lastMuteDeltaMs = -1;
+    private int _packetsReceived;
+    private bool _vrChatRunning;
+    private bool _vrChatOscDisabledInLog;
+    private bool _steamVrRunning;
+    private long _lastDiagPollTick;
+
     private const long DoubleTapWindowMs = 1200;
     private const long DoubleTapCooldownMs = 1100;
     private const long SelfOscIgnoreWindowMs = 650;
@@ -29,6 +45,20 @@ public class OscWatcher : IDisposable
     public event Action<bool>? AvatarTtsChanged;
     public event Action<bool>? AvatarDesktopChanged;
     public event Action<int>? AvatarPresetChanged;
+    public event Action<OscDiagnosticInfo>? DiagnosticsChanged;
+
+    public OscDiagnosticInfo GetDiagnostics()
+    {
+        lock (_stateLock)
+        {
+            return new OscDiagnosticInfo(
+                _packetsReceived,
+                _vrChatRunning,
+                _vrChatOscDisabledInLog,
+                _lastMuteDeltaMs,
+                _steamVrRunning);
+        }
+    }
 
     public void Start()
     {
@@ -44,6 +74,8 @@ public class OscWatcher : IDisposable
             .Build();
 
         _oscQuery.AddEndpoint<bool>("/avatar/parameters/MuteSelf", Attributes.AccessValues.WriteOnly, ["Muted status"]);
+        _oscQuery.AddEndpoint<float>("/avatar/parameters/Voice", Attributes.AccessValues.WriteOnly, ["Voice level"]);
+        _oscQuery.AddEndpoint<string>("/avatar/change", Attributes.AccessValues.WriteOnly, ["Avatar change"]);
         _oscQuery.AddEndpoint<bool>("/avatar/parameters/KikitanToggle", Attributes.AccessValues.WriteOnly, ["Kikitan listening toggle"]);
         _oscQuery.AddEndpoint<bool>("/avatar/parameters/KikitanTts", Attributes.AccessValues.WriteOnly, ["Kikitan TTS toggle"]);
         _oscQuery.AddEndpoint<bool>("/avatar/parameters/KikitanDesktop", Attributes.AccessValues.WriteOnly, ["Kikitan desktop audio toggle"]);
@@ -53,8 +85,6 @@ public class OscWatcher : IDisposable
         RegisterHandlers(_oscServer, $"OSCQuery:{udpPort}");
         _oscServer.Start();
 
-        // Also bind VRChat's classic default OSC output port (9001) when available so MuteSelf works
-        // even when mDNS/OSCQuery discovery is blocked by VPN/Clash/firewall or startup order.
         bool legacyBound = false;
         if (udpPort != DefaultVrChatOutPort)
         {
@@ -74,17 +104,39 @@ public class OscWatcher : IDisposable
 
         Log.Information($"[OSC] OscWatcher started: OSCQuery TCP:{tcpPort} / UDP:{udpPort}, legacy UDP:{DefaultVrChatOutPort}={(legacyBound ? "bound" : "skipped")}");
 
+        RefreshEnvironmentDiagnostics(forceEmit: true);
         _running = true;
         _listenThread = new Thread(ListenLoop) { IsBackground = true, Name = "Kikitan-OscWatcher" };
         _listenThread.Start();
     }
 
+    private void RecordPacketReceived(string source, string path)
+    {
+        OscDiagnosticInfo? emit = null;
+        lock (_stateLock)
+        {
+            int prev = _packetsReceived;
+            _packetsReceived++;
+            if (_vrChatOscDisabledInLog) _vrChatOscDisabledInLog = false;
+            if (prev == 0)
+            {
+                Log.Information($"[OSC] First VRChat OSC packet received via {source} ({path})");
+                emit = new OscDiagnosticInfo(_packetsReceived, _vrChatRunning, _vrChatOscDisabledInLog, _lastMuteDeltaMs, _steamVrRunning);
+            }
+        }
+        if (emit != null) DiagnosticsChanged?.Invoke(emit);
+    }
+
     private void RegisterHandlers(OscServer server, string source)
     {
         server.TryAddMethod("/avatar/parameters/MuteSelf", m => HandleMuteSelf(m, source));
+        server.TryAddMethod("/avatar/parameters/Voice", _ => RecordPacketReceived(source, "Voice"));
+        server.TryAddMethod("/avatar/parameters/Viseme", _ => RecordPacketReceived(source, "Viseme"));
+        server.TryAddMethod("/avatar/change", _ => RecordPacketReceived(source, "avatar/change"));
 
         server.TryAddMethod("/avatar/parameters/KikitanToggle", m =>
         {
+            RecordPacketReceived(source, "KikitanToggle");
             if (TryReadBool(m, out bool val))
             {
                 Log.Information($"[OSC] ({source}) KikitanToggle={val}");
@@ -94,6 +146,7 @@ public class OscWatcher : IDisposable
 
         server.TryAddMethod("/avatar/parameters/KikitanTts", m =>
         {
+            RecordPacketReceived(source, "KikitanTts");
             if (TryReadBool(m, out bool val))
             {
                 Log.Information($"[OSC] ({source}) KikitanTts={val}");
@@ -103,6 +156,7 @@ public class OscWatcher : IDisposable
 
         server.TryAddMethod("/avatar/parameters/KikitanDesktop", m =>
         {
+            RecordPacketReceived(source, "KikitanDesktop");
             if (TryReadBool(m, out bool val))
             {
                 Log.Information($"[OSC] ({source}) KikitanDesktop={val}");
@@ -112,6 +166,7 @@ public class OscWatcher : IDisposable
 
         server.TryAddMethod("/avatar/parameters/KikitanPreset", m =>
         {
+            RecordPacketReceived(source, "KikitanPreset");
             if (m.ElementCount > 0)
             {
                 int idx = m.ReadIntElement(0);
@@ -123,10 +178,12 @@ public class OscWatcher : IDisposable
 
     private void HandleMuteSelf(OscMessageValues m, string source)
     {
+        RecordPacketReceived(source, "MuteSelf");
         if (!TryReadBool(m, out bool muted)) return;
 
         bool fireStatusChanged = false;
         bool fireDoubleTap = false;
+        OscDiagnosticInfo? diagSnapshot = null;
 
         lock (_stateLock)
         {
@@ -139,6 +196,8 @@ public class OscWatcher : IDisposable
             long now = Environment.TickCount64;
             bool causedByOwnTts = (now - TtsService.LastOscVoiceSentTick) < SelfOscIgnoreWindowMs;
             long delta = _lastMuteChangeTick > 0 ? (now - _lastMuteChangeTick) : -1;
+            _lastMuteDeltaMs = delta;
+            diagSnapshot = new OscDiagnosticInfo(_packetsReceived, _vrChatRunning, _vrChatOscDisabledInLog, _lastMuteDeltaMs, _steamVrRunning);
 
             Log.Information($"[OSC] ({source}) MuteSelf: {previous?.ToString() ?? "null"} -> {muted} (deltaMs={delta}, ownTts={causedByOwnTts})");
 
@@ -155,10 +214,14 @@ public class OscWatcher : IDisposable
                 }
                 else
                 {
-                    // Record even on the first received state so an immediate double-tap works on the first try
                     _lastMuteChangeTick = now;
                 }
             }
+        }
+
+        if (diagSnapshot != null)
+        {
+            DiagnosticsChanged?.Invoke(diagSnapshot);
         }
 
         if (fireStatusChanged)
@@ -171,6 +234,75 @@ public class OscWatcher : IDisposable
             Log.Information("[OSC] VR Mute double-tap detected!");
             ThreadPool.QueueUserWorkItem(_ => MuteDoubleTapped?.Invoke());
         }
+    }
+
+    private void RefreshEnvironmentDiagnostics(bool forceEmit = false)
+    {
+        try
+        {
+            bool vrcRunning = Process.GetProcessesByName("VRChat").Length > 0;
+            bool svrRunning = Process.GetProcessesByName("vrserver").Length > 0 &&
+                              Process.GetProcessesByName("vrcompositor").Length > 0;
+            bool oscDisabledInLog = false;
+
+            int packetsSnapshot;
+            lock (_stateLock) packetsSnapshot = _packetsReceived;
+
+            if (packetsSnapshot == 0)
+            {
+                oscDisabledInLog = DetectVrChatOscDisabledFromLog();
+            }
+
+            OscDiagnosticInfo? emit = null;
+            lock (_stateLock)
+            {
+                bool changed = forceEmit ||
+                               _vrChatRunning != vrcRunning ||
+                               _steamVrRunning != svrRunning ||
+                               _vrChatOscDisabledInLog != oscDisabledInLog;
+                _vrChatRunning = vrcRunning;
+                _steamVrRunning = svrRunning;
+                _vrChatOscDisabledInLog = oscDisabledInLog;
+                if (changed)
+                {
+                    emit = new OscDiagnosticInfo(_packetsReceived, _vrChatRunning, _vrChatOscDisabledInLog, _lastMuteDeltaMs, _steamVrRunning);
+                }
+            }
+
+            if (emit != null) DiagnosticsChanged?.Invoke(emit);
+        }
+        catch { }
+    }
+
+    private static bool DetectVrChatOscDisabledFromLog()
+    {
+        try
+        {
+            string localLow = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "AppData", "LocalLow", "VRChat", "VRChat");
+            if (!Directory.Exists(localLow)) return false;
+
+            var latest = new DirectoryInfo(localLow)
+                .GetFiles("output_log_*.txt")
+                .OrderByDescending(f => f.LastWriteTimeUtc)
+                .FirstOrDefault();
+            if (latest == null) return false;
+
+            using var fs = new FileStream(latest.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            using var reader = new StreamReader(fs);
+            int linesRead = 0;
+            while (!reader.EndOfStream && linesRead < 250)
+            {
+                string? line = reader.ReadLine();
+                linesRead++;
+                if (line == null) break;
+                if (line.Contains("OSC enabled: False", StringComparison.OrdinalIgnoreCase)) return true;
+                if (line.Contains("OSC enabled: True", StringComparison.OrdinalIgnoreCase)) return false;
+            }
+        }
+        catch { }
+        return false;
     }
 
     private static bool TryReadBool(OscMessageValues m, out bool value)
@@ -210,6 +342,14 @@ public class OscWatcher : IDisposable
         {
             try { _oscServer?.Update(); } catch { }
             try { _legacyOscServer?.Update(); } catch { }
+
+            long now = Environment.TickCount64;
+            if (now - _lastDiagPollTick >= 4000)
+            {
+                _lastDiagPollTick = now;
+                RefreshEnvironmentDiagnostics();
+            }
+
             Thread.Sleep(20);
         }
     }

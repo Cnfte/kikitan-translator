@@ -86,11 +86,24 @@ export type config = {
     custom_stt_api_key?: string;
     custom_stt_model?: string;
     launch_on_startup?: boolean;
+    auto_start_listening?: boolean;
     minimize_to_tray_on_close?: boolean;
     vr_mute_double_tap_toggle?: boolean;
+    vr_native_controller_toggle?: boolean;
     vr_voice_commands_enabled?: boolean;
     vr_feedback_chime_enabled?: boolean;
     window_backdrop?: "solid" | "mica" | "acrylic";
+    overlay_translation_only?: boolean;
+    overlay_show_lang_tag?: boolean;
+    vr_overlay_distance?: number;
+    vr_overlay_vertical?: number;
+    vr_overlay_horizontal?: number;
+    vr_overlay_width?: number;
+    mic_noise_gate?: number;
+    filter_stt_hallucinations?: boolean;
+    translation_context_turns?: number;
+    translation_tone?: "natural" | "polite" | "concise" | "cute";
+    tts_echo_guard?: boolean;
 }
 
 export type language_preset = {
@@ -179,6 +192,12 @@ export type app_state = {
     is_muted: boolean;
     ptt_active?: boolean;
     supports_window_backdrop?: boolean;
+    osc_packets_received?: number;
+    osc_vrchat_running?: boolean;
+    osc_vrchat_osc_disabled?: boolean;
+    osc_last_mute_delta_ms?: number;
+    osc_steamvr_running?: boolean;
+    last_latency_ms?: number;
 }
 
 export type history_item = {

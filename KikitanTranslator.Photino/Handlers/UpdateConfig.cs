@@ -56,6 +56,7 @@ public class UpdateConfig(Manager manager) : IHandler
                 break;
             case "disable_when_muted":
                 AppConfig.ConfigObject.DisableWhenMuted = (bool) d.Value;
+                doNotRestart = true;
                 
                 break;
             case "send_without_waiting_for_finish":
@@ -87,6 +88,7 @@ public class UpdateConfig(Manager manager) : IHandler
                 break;
             case "send_to_chatbox":
                 AppConfig.ConfigObject.SendToChatbox = (bool) d.Value;
+                doNotRestart = true;
                 
                 break;
             case "send_user_data":
@@ -253,6 +255,19 @@ public class UpdateConfig(Manager manager) : IHandler
             case "window_backdrop":
             case "desktop_auto_chunk":
             case "desktop_chunk_max_seconds":
+            case "vr_native_controller_toggle":
+            case "overlay_translation_only":
+            case "overlay_show_lang_tag":
+            case "vr_overlay_distance":
+            case "vr_overlay_vertical":
+            case "vr_overlay_horizontal":
+            case "vr_overlay_width":
+            case "mic_noise_gate":
+            case "filter_stt_hallucinations":
+            case "translation_context_turns":
+            case "translation_tone":
+            case "tts_echo_guard":
+            case "auto_start_listening":
                 TryApplyField(d.Field, d.Value);
                 doNotRestart = true;
 

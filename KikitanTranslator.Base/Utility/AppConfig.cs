@@ -182,7 +182,7 @@ public class ConfigObject : INotifyPropertyChanged
         }
     }
 
-    [JsonProperty("disable_when_muted")] private bool _disableWhenMuted = false;
+    [JsonProperty("disable_when_muted")] private bool _disableWhenMuted = true;
 
     [JsonIgnore]
     public bool DisableWhenMuted
@@ -1102,6 +1102,123 @@ public class ConfigObject : INotifyPropertyChanged
         }
     }
 
+    // --- v2.8.0 Feature #1: SteamVR Native Controller Toggle Fallback (opt-in) ---
+    [JsonProperty("vr_native_controller_toggle")] private bool _vrNativeControllerToggle = false;
+
+    [JsonIgnore]
+    public bool VrNativeControllerToggle
+    {
+        get => _vrNativeControllerToggle;
+        set { if (_vrNativeControllerToggle != value) { _vrNativeControllerToggle = value; OnPropertyChanged(); } }
+    }
+
+    // --- v2.8.0 Feature #2: VR & PC Overlay Customization ---
+    [JsonProperty("overlay_translation_only")] private bool _overlayTranslationOnly;
+
+    [JsonIgnore]
+    public bool OverlayTranslationOnly
+    {
+        get => _overlayTranslationOnly;
+        set { if (_overlayTranslationOnly != value) { _overlayTranslationOnly = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("overlay_show_lang_tag")] private bool _overlayShowLangTag = true;
+
+    [JsonIgnore]
+    public bool OverlayShowLangTag
+    {
+        get => _overlayShowLangTag;
+        set { if (_overlayShowLangTag != value) { _overlayShowLangTag = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("vr_overlay_distance")] private int _vrOverlayDistance = 150;
+
+    [JsonIgnore]
+    public int VrOverlayDistance
+    {
+        get => Math.Clamp(_vrOverlayDistance, 80, 250);
+        set { int c = Math.Clamp(value, 80, 250); if (_vrOverlayDistance != c) { _vrOverlayDistance = c; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("vr_overlay_vertical")] private int _vrOverlayVertical = -42;
+
+    [JsonIgnore]
+    public int VrOverlayVertical
+    {
+        get => Math.Clamp(_vrOverlayVertical, -80, 60);
+        set { int c = Math.Clamp(value, -80, 60); if (_vrOverlayVertical != c) { _vrOverlayVertical = c; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("vr_overlay_horizontal")] private int _vrOverlayHorizontal;
+
+    [JsonIgnore]
+    public int VrOverlayHorizontal
+    {
+        get => Math.Clamp(_vrOverlayHorizontal, -60, 60);
+        set { int c = Math.Clamp(value, -60, 60); if (_vrOverlayHorizontal != c) { _vrOverlayHorizontal = c; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("vr_overlay_width")] private int _vrOverlayWidth = 68;
+
+    [JsonIgnore]
+    public int VrOverlayWidth
+    {
+        get => Math.Clamp(_vrOverlayWidth, 35, 120);
+        set { int c = Math.Clamp(value, 35, 120); if (_vrOverlayWidth != c) { _vrOverlayWidth = c; OnPropertyChanged(); } }
+    }
+
+    // --- v2.8.0 Feature #3: Mic Noise Gate & STT Hallucination Filter ---
+    [JsonProperty("mic_noise_gate")] private int _micNoiseGate = 22;
+
+    [JsonIgnore]
+    public int MicNoiseGate
+    {
+        get => Math.Clamp(_micNoiseGate, 0, 100);
+        set { int c = Math.Clamp(value, 0, 100); if (_micNoiseGate != c) { _micNoiseGate = c; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("filter_stt_hallucinations")] private bool _filterSttHallucinations = true;
+
+    [JsonIgnore]
+    public bool FilterSttHallucinations
+    {
+        get => _filterSttHallucinations;
+        set { if (_filterSttHallucinations != value) { _filterSttHallucinations = value; OnPropertyChanged(); } }
+    }
+
+    // --- v2.8.0 Feature #4: LLM Context Memory & Tone Presets ---
+    [JsonProperty("translation_context_turns")] private int _translationContextTurns = 3;
+
+    [JsonIgnore]
+    public int TranslationContextTurns
+    {
+        get => Math.Clamp(_translationContextTurns, 0, 6);
+        set { int c = Math.Clamp(value, 0, 6); if (_translationContextTurns != c) { _translationContextTurns = c; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("translation_tone")] private string _translationTone = "natural";
+
+    [JsonIgnore]
+    public string TranslationTone
+    {
+        get => _translationTone is "polite" or "concise" or "cute" ? _translationTone : "natural";
+        set
+        {
+            var next = value is "polite" or "concise" or "cute" ? value : "natural";
+            if (_translationTone != next) { _translationTone = next; OnPropertyChanged(); }
+        }
+    }
+
+    // --- v2.8.0 Feature #5: TTS Echo Guard ---
+    [JsonProperty("tts_echo_guard")] private bool _ttsEchoGuard = true;
+
+    [JsonIgnore]
+    public bool TtsEchoGuard
+    {
+        get => _ttsEchoGuard;
+        set { if (_ttsEchoGuard != value) { _ttsEchoGuard = value; OnPropertyChanged(); } }
+    }
+
     // --- Additional Speech Recognition (STT) Providers ---
     [JsonProperty("groq_stt_model")] private string _groqSttModel = "whisper-large-v3-turbo";
 
@@ -1184,7 +1301,25 @@ public class ConfigObject : INotifyPropertyChanged
         set { var next = string.IsNullOrWhiteSpace(value) ? "whisper-1" : value; if (_customSttModel != next) { _customSttModel = next; OnPropertyChanged(); } }
     }
 
-    // --- Tray, Startup & VR Hands-Free Control ---
+    // --- Tray, Startup & VR Hands-Free Control (quiet everyday defaults; opt-in) ---
+    [JsonProperty("auto_start_listening")] private bool _autoStartListening = false;
+
+    [JsonIgnore]
+    public bool AutoStartListening
+    {
+        get => _autoStartListening;
+        set { if (_autoStartListening != value) { _autoStartListening = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("defaults_v281_migrated")] private bool _defaultsV281Migrated = false;
+
+    [JsonIgnore]
+    public bool DefaultsV281Migrated
+    {
+        get => _defaultsV281Migrated;
+        set { if (_defaultsV281Migrated != value) { _defaultsV281Migrated = value; OnPropertyChanged(); } }
+    }
+
     [JsonProperty("launch_on_startup")] private bool _launchOnStartup;
 
     [JsonIgnore]
@@ -1194,7 +1329,7 @@ public class ConfigObject : INotifyPropertyChanged
         set { if (_launchOnStartup != value) { _launchOnStartup = value; OnPropertyChanged(); } }
     }
 
-    [JsonProperty("minimize_to_tray_on_close")] private bool _minimizeToTrayOnClose = true;
+    [JsonProperty("minimize_to_tray_on_close")] private bool _minimizeToTrayOnClose = false;
 
     [JsonIgnore]
     public bool MinimizeToTrayOnClose
@@ -1203,7 +1338,7 @@ public class ConfigObject : INotifyPropertyChanged
         set { if (_minimizeToTrayOnClose != value) { _minimizeToTrayOnClose = value; OnPropertyChanged(); } }
     }
 
-    [JsonProperty("vr_mute_double_tap_toggle")] private bool _vrMuteDoubleTapToggle = true;
+    [JsonProperty("vr_mute_double_tap_toggle")] private bool _vrMuteDoubleTapToggle = false;
 
     [JsonIgnore]
     public bool VrMuteDoubleTapToggle
@@ -1212,7 +1347,7 @@ public class ConfigObject : INotifyPropertyChanged
         set { if (_vrMuteDoubleTapToggle != value) { _vrMuteDoubleTapToggle = value; OnPropertyChanged(); } }
     }
 
-    [JsonProperty("vr_voice_commands_enabled")] private bool _vrVoiceCommandsEnabled = true;
+    [JsonProperty("vr_voice_commands_enabled")] private bool _vrVoiceCommandsEnabled = false;
 
     [JsonIgnore]
     public bool VrVoiceCommandsEnabled
@@ -1294,7 +1429,7 @@ public static class AppConfig
         {
             Log.Warning("[CFG]  Specified path is nonexistent (perhaps first launch?). Using the default configuration");
 
-            ConfigObject = new ConfigObject();
+            ConfigObject = new ConfigObject { DefaultsV281Migrated = true };
             ConfigObject.PropertyChanged += OnConfigPropertyChanged;
             _currentConfigPath = configPath;
             
@@ -1318,6 +1453,20 @@ public static class AppConfig
             }
 
             bool healed = DeduplicateConfigLists(cfg);
+            if (!cfg.DefaultsV281Migrated)
+            {
+                // One-time upgrade to quieter everyday defaults (user can re-enable any toggle afterwards and it will persist)
+                if (cfg.MicNoiseGate == 0) cfg.MicNoiseGate = 22;
+                cfg.DisableWhenMuted = true;
+                cfg.AutoStartListening = false;
+                cfg.VrVoiceCommandsEnabled = false;
+                cfg.VrMuteDoubleTapToggle = false;
+                cfg.VrNativeControllerToggle = false;
+                cfg.MinimizeToTrayOnClose = false;
+                cfg.DefaultsV281Migrated = true;
+                healed = true;
+                Log.Information("[CFG]  Applied one-time v2.8.1 quiet everyday defaults & mic noise gate (22%)");
+            }
 
             ConfigObject = cfg;
             ConfigObject.PropertyChanged += OnConfigPropertyChanged;
@@ -1325,7 +1474,7 @@ public static class AppConfig
 
             if (healed)
             {
-                Log.Information("[CFG]  Auto-healed duplicated presets/phrases/glossary entries in config.json");
+                Log.Information("[CFG]  Saved migrated/healed config.json");
                 SaveConfig();
             }
 

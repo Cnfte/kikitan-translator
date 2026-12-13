@@ -26,6 +26,7 @@ public class Kikitan : IDisposable
     private bool _isLoopback;
     
     public event OnRecognizerStatus? OnRecognizerStatusChanged;
+    public event Action<long>? OnTranslationLatencyMs;
 
     /// <summary>
     /// Optional interceptor for final microphone utterances (e.g. VR voice commands).
@@ -329,11 +330,50 @@ public class Kikitan : IDisposable
         return false;
     }
 
+    private static readonly string[] KnownHallucinationExact =
+    [
+        "thank you", "thank you.", "thanks.", "thank you for watching", "thank you for watching.",
+        "thank you for watching!", "thanks for watching", "thanks for watching.", "thanks for watching!",
+        "please subscribe", "please subscribe.", "subscribe to my channel", "like and subscribe",
+        "you", "you.", "bye.", "bye", "mbc", "mbc 뉴스", "시청해 주셔서 감사합니다", "시청해주셔서 감사합니다",
+        "구독과 좋아요", "ご視聴ありがとうございました", "ご視聴ありがとうございます", "チャンネル登録お願いします",
+        "チャンネル登録よろしくお願いします", "お疲れ様でした", "字幕提供", "谢谢观看", "感谢观看", "感谢收看",
+        "谢谢收看", "请不吝点赞", "字幕由", "优优独播剧场", "请订阅", "感谢您的观看", "谢谢大家的观看",
+        "sous-titres", "amara.org"
+    ];
+
+    private static bool IsKnownSttHallucination(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return true;
+        string normalized = raw.Trim().ToLowerInvariant();
+        if (KnownHallucinationExact.Contains(normalized)) return true;
+
+        if (normalized.Contains("thank you for watching") ||
+            normalized.Contains("thanks for watching") ||
+            normalized.Contains("subtitles by") ||
+            normalized.Contains("amara.org") ||
+            normalized.Contains("ご視聴ありがとう") ||
+            normalized.Contains("请不吝点赞") ||
+            normalized.Contains("优优独播剧场") ||
+            normalized.Contains("字幕由") ||
+            normalized.Contains("시청해 주셔서 감사"))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
     private void ProcessFinalUtterance(string text, string? detectedDesktopLang)
     {
         try
         {
             var textToProcess = text;
+            if (AppConfig.ConfigObject.FilterSttHallucinations && IsKnownSttHallucination(textToProcess))
+            {
+                Log.Information($"[KKTN] Filtered STT hallucination: desktop={_isLoopback}, text=\"{textToProcess}\"");
+                return;
+            }
             bool desktopAuto = _isLoopback && AppConfig.ConfigObject.DesktopAutoDetect;
 
             if (AppConfig.ConfigObject.AiSemanticCorrection)
@@ -395,16 +435,23 @@ public class Kikitan : IDisposable
             }
         
             Log.Debug($"[KKTN] Translation completed: desktop={_isLoopback}, elapsedMs={translationTimer.ElapsedMilliseconds}, resultChars={translated?.Length}, hasResult={translated != null}");
+            OnTranslationLatencyMs?.Invoke(translationTimer.ElapsedMilliseconds);
             if (translated == null) Log.Warning($"[KKTN] No translation result; final output skipped: desktop={_isLoopback}");
             if (translated != null)
             {
+                string displaySource = textToProcess;
+                if (_isLoopback && AppConfig.ConfigObject.OverlayShowLangTag && !string.IsNullOrWhiteSpace(detectedDesktopLang))
+                {
+                    displaySource = $"[{detectedDesktopLang.ToUpperInvariant()}] {textToProcess}";
+                }
+
                 lock (_queueLock)
                 {
-                    _queue.Add([textToProcess, translated]);
+                    _queue.Add([displaySource, translated]);
                     Log.Debug($"[KKTN] Translation queued: desktop={_isLoopback}, depth={_queue.Count}");
                 }
             
-                foreach (var output in _outputs.Where(v => !v.IsDelayed())) output.Send(textToProcess, translated, true);
+                foreach (var output in _outputs.Where(v => !v.IsDelayed())) output.Send(displaySource, translated, true);
             }
         }
         catch (Exception e)

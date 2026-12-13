@@ -21,6 +21,11 @@ public abstract class HttpTranslatorBase : ITranslator
     /// </summary>
     private static readonly ConcurrentDictionary<string, byte> ThinkingOffRejected = new();
 
+    // Rolling short-term conversation memory shared across LLM calls (auto-expires after 10 min idle)
+    private static readonly object ContextLock = new();
+    private static readonly List<(string Src, string Tgt, DateTime Utc)> RecentContext = [];
+    private const int MaxStoredContextTurns = 6;
+
     protected readonly ApiProviderInfo Provider;
 
     private readonly HttpClient _httpClient;
@@ -100,6 +105,7 @@ public abstract class HttpTranslatorBase : ITranslator
 
             var translated = ParseResponse(body);
             if (translated == null) Log.Error($"[{Tag}] Unable to read the translation out of the response: {Truncate(body)}");
+            else RecordContextTurn(text, translated);
 
             return translated;
         }
@@ -115,12 +121,56 @@ public abstract class HttpTranslatorBase : ITranslator
 
     protected abstract string? ParseResponse(string body);
 
+    private static void RecordContextTurn(string src, string tgt)
+    {
+        if (string.IsNullOrWhiteSpace(src) || string.IsNullOrWhiteSpace(tgt)) return;
+        lock (ContextLock)
+        {
+            RecentContext.Add((src.Trim(), tgt.Trim(), DateTime.UtcNow));
+            while (RecentContext.Count > MaxStoredContextTurns) RecentContext.RemoveAt(0);
+        }
+    }
+
     protected static string BuildPrompt(string source, string target)
     {
         var effectiveSource = string.IsNullOrWhiteSpace(source) || source.Equals("auto", StringComparison.OrdinalIgnoreCase)
             ? "the auto-detected source language"
             : source;
-        var prompt = Constants.TRANSLATION_PROMPT.Replace("LANG_SRC", effectiveSource).Replace("LANG_TARGET", target);
+        var sb = new System.Text.StringBuilder(
+            Constants.TRANSLATION_PROMPT.Replace("LANG_SRC", effectiveSource).Replace("LANG_TARGET", target));
+
+        // Tone / speaking style directive
+        string toneDirective = AppConfig.ConfigObject.TranslationTone switch
+        {
+            "polite" => "Style: Polite, courteous, and respectful conversational tone (use appropriate polite/keigo register in Japanese/Korean).",
+            "concise" => "Style: Concise, direct, and punchy chat message without filler words.",
+            "cute" => "Style: Warm, friendly, lighthearted, and casual social-VR tone.",
+            _ => "Style: Natural everyday spoken conversation suitable for VRChat voice chat."
+        };
+        sb.Append("\n\n").Append(toneDirective);
+
+        // Optional recent conversation context memory (3-5 turns) for pronouns & slang continuity
+        int contextTurns = AppConfig.ConfigObject.TranslationContextTurns;
+        if (contextTurns > 0)
+        {
+            List<(string Src, string Tgt)> snapshot;
+            lock (ContextLock)
+            {
+                var cutoff = DateTime.UtcNow.AddMinutes(-10);
+                RecentContext.RemoveAll(c => c.Utc < cutoff);
+                int skip = Math.Max(0, RecentContext.Count - contextTurns);
+                snapshot = RecentContext.Skip(skip).Select(c => (c.Src, c.Tgt)).ToList();
+            }
+
+            if (snapshot.Count > 0)
+            {
+                sb.Append("\n\nRecent conversation context (reference only, do NOT repeat or translate these again):");
+                foreach (var (s, t) in snapshot)
+                {
+                    sb.Append($"\n- \"{Truncate(s, 100)}\" -> \"{Truncate(t, 100)}\"");
+                }
+            }
+        }
 
         var glossary = AppConfig.ConfigObject.CustomGlossary;
         if (glossary is { Count: > 0 })
@@ -128,17 +178,15 @@ public abstract class HttpTranslatorBase : ITranslator
             var valid = glossary.Where(g => !string.IsNullOrWhiteSpace(g.Source) && !string.IsNullOrWhiteSpace(g.Target)).Take(40).ToList();
             if (valid.Count > 0)
             {
-                var sb = new System.Text.StringBuilder(prompt);
                 sb.Append("\n\nCustom glossary (strictly apply these term mappings when relevant):");
                 foreach (var entry in valid)
                 {
                     sb.Append($"\n- {entry.Source.Trim()} => {entry.Target.Trim()}");
                 }
-                return sb.ToString();
             }
         }
 
-        return prompt;
+        return sb.ToString();
     }
 
     protected static string? ReadText(JsonElement element) => element.ValueKind switch

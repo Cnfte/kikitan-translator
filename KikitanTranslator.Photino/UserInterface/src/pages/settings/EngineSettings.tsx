@@ -1,11 +1,13 @@
 import * as React from "react";
 import { Button, MenuItem, Select, TextField } from "@mui/material";
-import { app_state, langSource, langTo } from "../../util/constants";
+import { app_state, edgeTtsVoices, langSource, langTo } from "../../util/constants";
 import { localization } from "../../util/localization";
 import { openURL, setConfig } from "../../util/photino";
 import {
     Md3Slider,
+    MicLevelBar,
     SectionNotice,
+    SegmentedControl,
     SettingsRow,
     SettingsSection,
     SwitchControl,
@@ -13,10 +15,22 @@ import {
 
 type Props = {
     state: app_state;
+    micLevel?: number;
     onJumpToApi?: () => void;
 };
 
-export default function EngineSettings({ state, onJumpToApi }: Props) {
+function StatusDot({ ready }: { ready: boolean }) {
+    return (
+        <span
+            className="inline-block w-2 h-2 rounded-full mr-2 shrink-0"
+            style={{
+                backgroundColor: ready ? "var(--status-green)" : "var(--md-sys-color-outline)",
+            }}
+        />
+    );
+}
+
+export default function EngineSettings({ state, micLevel = 0, onJumpToApi }: Props) {
     const lang = state.config.language;
     const [glossarySrc, setGlossarySrc] = React.useState("");
     const [glossaryTgt, setGlossaryTgt] = React.useState("");
@@ -24,6 +38,7 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
     const [presetSrc, setPresetSrc] = React.useState("zh");
     const [presetTgt, setPresetTgt] = React.useState("en");
     const [presetAutoDetect, setPresetAutoDetect] = React.useState(false);
+    const [presetTtsVoice, setPresetTtsVoice] = React.useState("auto");
 
     const customGlossary = state.config.custom_glossary ?? [];
     const languagePresets = state.config.language_presets ?? [];
@@ -54,10 +69,11 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
                 source_language: presetSrc,
                 target_language: presetTgt,
                 desktop_auto_detect: presetAutoDetect,
-                tts_voice: "auto",
+                tts_voice: presetTtsVoice || "auto",
             },
         ]);
         setPresetName("");
+        setPresetTtsVoice("auto");
     };
 
     const handleRemovePreset = (id: string) => {
@@ -88,17 +104,38 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
                     control={
                         <Select
                             size="small"
-                            sx={{ minWidth: 240, height: 34 }}
+                            sx={{ minWidth: 255, height: 34 }}
                             value={state.config.recognizer}
                             onChange={(e) => setConfig("recognizer", e.target.value)}
                         >
-                            <MenuItem value={0}>Microsoft Bing ({localization.default[lang]})</MenuItem>
-                            <MenuItem value={1}>Groq Whisper ({localization.requires_free_api_key[lang]})</MenuItem>
-                            <MenuItem value={2}>Gemini Live ({localization.requires_free_api_key[lang]})</MenuItem>
-                            <MenuItem value={3}>{localization.stt_openai_label[lang]}</MenuItem>
-                            <MenuItem value={4}>{localization.stt_siliconflow_label[lang]}</MenuItem>
-                            <MenuItem value={5}>{localization.stt_glm_label[lang]}</MenuItem>
-                            <MenuItem value={6}>{localization.stt_custom_label[lang]}</MenuItem>
+                            <MenuItem value={0}>
+                                <StatusDot ready={true} />
+                                Microsoft Bing ({localization.default[lang]})
+                            </MenuItem>
+                            <MenuItem value={1}>
+                                <StatusDot ready={!!state.config.groq_api_key?.trim()} />
+                                Groq Whisper ({localization.requires_free_api_key[lang]})
+                            </MenuItem>
+                            <MenuItem value={2}>
+                                <StatusDot ready={!!state.config.gemini_api_key?.trim()} />
+                                Gemini Live ({localization.requires_free_api_key[lang]})
+                            </MenuItem>
+                            <MenuItem value={3}>
+                                <StatusDot ready={!!state.config.openai_api_key?.trim()} />
+                                {localization.stt_openai_label[lang]}
+                            </MenuItem>
+                            <MenuItem value={4}>
+                                <StatusDot ready={!!state.config.siliconflow_api_key?.trim()} />
+                                {localization.stt_siliconflow_label[lang]}
+                            </MenuItem>
+                            <MenuItem value={5}>
+                                <StatusDot ready={!!state.config.glm_api_key?.trim()} />
+                                {localization.stt_glm_label[lang]}
+                            </MenuItem>
+                            <MenuItem value={6}>
+                                <StatusDot ready={!!state.config.custom_stt_base_url?.trim()} />
+                                {localization.stt_custom_label[lang]}
+                            </MenuItem>
                         </Select>
                     }
                 />
@@ -291,6 +328,55 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
                     />
                 )}
 
+                <SettingsRow
+                    label={localization.mic_noise_gate[lang]}
+                    description={localization.mic_noise_gate_desc[lang]}
+                    vertical
+                    control={
+                        <div className="flex flex-col gap-2">
+                            <div className="flex items-center gap-2.5">
+                                <span className="text-[11px] text-s w-12 shrink-0">门限阈值</span>
+                                <Md3Slider
+                                    min={0}
+                                    max={100}
+                                    step={2}
+                                    value={state.config.mic_noise_gate ?? 22}
+                                    onChange={(val) => setConfig("mic_noise_gate", val)}
+                                />
+                                <span className="font-mono text-xs font-semibold text-p w-11 text-right shrink-0">
+                                    {(state.config.mic_noise_gate ?? 22) === 0
+                                        ? "关闭"
+                                        : `${state.config.mic_noise_gate ?? 22}%`}
+                                </span>
+                            </div>
+                            <div className="flex items-center gap-2.5">
+                                <span className="text-[11px] text-s w-12 shrink-0">实时电平</span>
+                                <div className="flex-1">
+                                    <MicLevelBar
+                                        level={micLevel}
+                                        noiseGate={state.config.mic_noise_gate ?? 22}
+                                        active={state.status === 2}
+                                    />
+                                </div>
+                                <span className="font-mono text-[11px] text-s w-11 text-right shrink-0">
+                                    {micLevel}%
+                                </span>
+                            </div>
+                        </div>
+                    }
+                />
+
+                <SettingsRow
+                    label={localization.filter_stt_hallucinations[lang]}
+                    description={localization.filter_stt_hallucinations_desc[lang]}
+                    control={
+                        <SwitchControl
+                            checked={state.config.filter_stt_hallucinations ?? true}
+                            onChange={(val) => setConfig("filter_stt_hallucinations", val)}
+                        />
+                    }
+                />
+
                 {state.config.desktop_auto_detect &&
                     state.config.recognizer === 0 &&
                     !state.config.groq_api_key &&
@@ -313,7 +399,7 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
                     control={
                         <Select
                             size="small"
-                            sx={{ minWidth: 240, height: 34 }}
+                            sx={{ minWidth: 255, height: 34 }}
                             value={state.config.translator}
                             onChange={(e) => {
                                 const value = e.target.value as number;
@@ -324,16 +410,41 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
                                 }
                             }}
                         >
-                            <MenuItem value={0}>Google Translate ({localization.default[lang]})</MenuItem>
-                            <MenuItem value={1}>Groq ({localization.requires_free_api_key[lang]})</MenuItem>
-                            <MenuItem value={2}>Gemini ({localization.requires_free_api_key[lang]})</MenuItem>
-                            <MenuItem value={3}>OpenAI ({localization.requires_paid_api_key[lang]})</MenuItem>
-                            <MenuItem value={4}>Claude ({localization.requires_paid_api_key[lang]})</MenuItem>
-                            <MenuItem value={5}>DeepSeek ({localization.requires_paid_api_key[lang]})</MenuItem>
-                            <MenuItem value={6}>Kimi ({localization.requires_paid_api_key[lang]})</MenuItem>
-                            <MenuItem value={7}>GLM ({localization.requires_paid_api_key[lang]})</MenuItem>
+                            <MenuItem value={0}>
+                                <StatusDot ready={true} />
+                                Google Translate ({localization.default[lang]})
+                            </MenuItem>
+                            <MenuItem value={1}>
+                                <StatusDot ready={!!state.config.groq_api_key?.trim()} />
+                                Groq ({localization.requires_free_api_key[lang]})
+                            </MenuItem>
+                            <MenuItem value={2}>
+                                <StatusDot ready={!!state.config.gemini_api_key?.trim()} />
+                                Gemini ({localization.requires_free_api_key[lang]})
+                            </MenuItem>
+                            <MenuItem value={3}>
+                                <StatusDot ready={!!state.config.openai_api_key?.trim()} />
+                                OpenAI ({localization.requires_paid_api_key[lang]})
+                            </MenuItem>
+                            <MenuItem value={4}>
+                                <StatusDot ready={!!state.config.claude_api_key?.trim()} />
+                                Claude ({localization.requires_paid_api_key[lang]})
+                            </MenuItem>
+                            <MenuItem value={5}>
+                                <StatusDot ready={!!state.config.deepseek_api_key?.trim()} />
+                                DeepSeek ({localization.requires_paid_api_key[lang]})
+                            </MenuItem>
+                            <MenuItem value={6}>
+                                <StatusDot ready={!!state.config.kimi_api_key?.trim()} />
+                                Kimi ({localization.requires_paid_api_key[lang]})
+                            </MenuItem>
+                            <MenuItem value={7}>
+                                <StatusDot ready={!!state.config.glm_api_key?.trim()} />
+                                GLM ({localization.requires_paid_api_key[lang]})
+                            </MenuItem>
                             {(state.config.custom_providers ?? []).map((provider, index) => (
                                 <MenuItem key={provider.id} value={1000 + index}>
+                                    <StatusDot ready={!!provider.api_key?.trim()} />
                                     {provider.name.length > 0 ? provider.name : provider.base_url} (
                                     {localization.custom_provider_tag[lang]})
                                 </MenuItem>
@@ -349,6 +460,45 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
                         <SwitchControl
                             checked={!!state.config.disable_thinking}
                             onChange={(val) => setConfig("disable_thinking", val)}
+                        />
+                    }
+                />
+
+                <SettingsRow
+                    label={localization.translation_context_turns[lang]}
+                    description={localization.translation_context_turns_desc[lang]}
+                    control={
+                        <div className="flex items-center gap-3 w-48">
+                            <Md3Slider
+                                min={0}
+                                max={6}
+                                step={1}
+                                value={state.config.translation_context_turns ?? 3}
+                                onChange={(val) => setConfig("translation_context_turns", val)}
+                            />
+                            <span className="font-mono text-xs font-semibold text-p w-10 text-right">
+                                {(state.config.translation_context_turns ?? 3) === 0
+                                    ? "关闭"
+                                    : `${state.config.translation_context_turns ?? 3} 轮`}
+                            </span>
+                        </div>
+                    }
+                />
+
+                <SettingsRow
+                    label={localization.translation_tone[lang]}
+                    description={localization.translation_tone_desc[lang]}
+                    vertical
+                    control={
+                        <SegmentedControl
+                            value={state.config.translation_tone || "natural"}
+                            onChange={(val) => setConfig("translation_tone", val)}
+                            options={[
+                                { value: "natural", label: "自然口语" },
+                                { value: "polite", label: "礼貌敬语" },
+                                { value: "concise", label: "简短直白" },
+                                { value: "cute", label: "轻松可爱" },
+                            ]}
                         />
                     }
                 />
@@ -501,6 +651,18 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
                                 </MenuItem>
                             ))}
                         </Select>
+                        <Select
+                            size="small"
+                            value={presetTtsVoice}
+                            onChange={(e) => setPresetTtsVoice(e.target.value)}
+                            sx={{ minWidth: 145, maxWidth: 200, height: 36 }}
+                        >
+                            {edgeTtsVoices.map((v) => (
+                                <MenuItem key={v.value} value={v.value}>
+                                    {v.value === "auto" ? "TTS 音色：自动" : v.label}
+                                </MenuItem>
+                            ))}
+                        </Select>
                         <button
                             type="button"
                             onClick={() => setPresetAutoDetect((v) => !v)}
@@ -531,6 +693,9 @@ export default function EngineSettings({ state, onJumpToApi }: Props) {
                                 <span className="font-mono text-[10px] text-t">
                                     {preset.source_language}→{preset.target_language}
                                     {preset.desktop_auto_detect ? " · Auto" : ""}
+                                    {preset.tts_voice && preset.tts_voice !== "auto"
+                                        ? ` · ${preset.tts_voice.replace("Neural", "")}`
+                                        : ""}
                                 </span>
                                 <button
                                     type="button"

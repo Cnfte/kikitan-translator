@@ -18,6 +18,10 @@ export default function OverlaySettings({ state }: { state: app_state }) {
     const currentPos = state.config.overlay_position ?? 0;
     const currentOpacity = state.config.glass_opacity ?? 55;
     const currentScale = state.config.overlay_scale ?? 100;
+    const vrDistance = state.config.vr_overlay_distance ?? 150;
+    const vrVertical = state.config.vr_overlay_vertical ?? -42;
+    const vrHorizontal = state.config.vr_overlay_horizontal ?? 0;
+    const vrWidth = state.config.vr_overlay_width ?? 68;
 
     // 3x2 visual screen anchor grid matching OverlayServer position indices (0..5)
     const positionGrid = [
@@ -124,33 +128,60 @@ export default function OverlaySettings({ state }: { state: app_state }) {
                     </>
                 )}
 
-                <div className="px-4 py-3.5 flex items-center gap-2.5">
-                    <Button
-                        size="small"
-                        variant="contained"
-                        onClick={() => overlayAction("preview")}
-                        sx={{
-                            bgcolor: "var(--md-sys-color-primary)",
-                            color: "var(--md-sys-color-on-primary)",
-                            "&:hover": { bgcolor: "var(--md-sys-color-primary)", opacity: 0.92 },
-                            fontSize: "0.78rem",
-                            fontWeight: 600,
-                        }}
-                    >
-                        {localization.overlay_preview[lang]}
-                    </Button>
-                    <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => overlayAction("clear")}
-                        sx={{
-                            borderColor: "var(--md-sys-color-outline)",
-                            color: "var(--md-sys-color-on-surface)",
-                            fontSize: "0.78rem",
-                        }}
-                    >
-                        {localization.overlay_clear[lang]}
-                    </Button>
+                <SettingsRow
+                    label={localization.overlay_translation_only[lang]}
+                    description={localization.overlay_translation_only_desc[lang]}
+                    control={
+                        <SwitchControl
+                            checked={!!state.config.overlay_translation_only}
+                            onChange={(val) => setConfig("overlay_translation_only", val)}
+                        />
+                    }
+                />
+
+                <SettingsRow
+                    label={localization.overlay_show_lang_tag[lang]}
+                    description={localization.overlay_show_lang_tag_desc[lang]}
+                    control={
+                        <SwitchControl
+                            checked={state.config.overlay_show_lang_tag ?? true}
+                            onChange={(val) => setConfig("overlay_show_lang_tag", val)}
+                        />
+                    }
+                />
+
+                <div className="px-4 py-3.5 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2.5">
+                        <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => overlayAction("preview")}
+                            sx={{
+                                bgcolor: "var(--md-sys-color-primary)",
+                                color: "var(--md-sys-color-on-primary)",
+                                "&:hover": { bgcolor: "var(--md-sys-color-primary)", opacity: 0.92 },
+                                fontSize: "0.78rem",
+                                fontWeight: 600,
+                            }}
+                        >
+                            {localization.overlay_preview[lang]}
+                        </Button>
+                        <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() => overlayAction("clear")}
+                            sx={{
+                                borderColor: "var(--md-sys-color-outline)",
+                                color: "var(--md-sys-color-on-surface)",
+                                fontSize: "0.78rem",
+                            }}
+                        >
+                            {localization.overlay_clear[lang]}
+                        </Button>
+                    </div>
+                    <span className="text-[11px] text-s">
+                        鼠标悬停在桌面字幕上时自动暂停隐藏倒计时
+                    </span>
                 </div>
             </SettingsSection>
 
@@ -213,8 +244,88 @@ export default function OverlaySettings({ state }: { state: app_state }) {
                 </div>
             </SettingsSection>
 
-            {/* 3. SteamVR Headset Overlay Info */}
-            <SettingsSection title={localization.vr_overlay_status_title[lang]}>
+            {/* 3. SteamVR Headset Overlay Live Layout & Diagnostics */}
+            <SettingsSection
+                title={localization.vr_overlay_layout_title[lang]}
+                description={localization.vr_overlay_layout_desc[lang]}
+                action={
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setConfig("vr_overlay_distance", 150);
+                            setConfig("vr_overlay_vertical", -42);
+                            setConfig("vr_overlay_horizontal", 0);
+                            setConfig("vr_overlay_width", 68);
+                        }}
+                        className="text-[11px] font-medium text-[var(--accent)] hover:underline cursor-pointer"
+                    >
+                        恢复默认位置
+                    </button>
+                }
+            >
+                <div className="px-4 py-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                            <span className="text-s">眼前距离 (Depth)</span>
+                            <span className="font-mono font-semibold text-p">{(vrDistance / 100).toFixed(2)} m</span>
+                        </div>
+                        <Md3Slider
+                            min={80}
+                            max={250}
+                            step={5}
+                            value={vrDistance}
+                            onChange={(val) => setConfig("vr_overlay_distance", val)}
+                            className="w-full"
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                            <span className="text-s">上下高度 (Vertical)</span>
+                            <span className="font-mono font-semibold text-p">
+                                {vrVertical >= 0 ? `+${(vrVertical / 100).toFixed(2)}` : (vrVertical / 100).toFixed(2)} m
+                            </span>
+                        </div>
+                        <Md3Slider
+                            min={-80}
+                            max={60}
+                            step={2}
+                            value={vrVertical}
+                            onChange={(val) => setConfig("vr_overlay_vertical", val)}
+                            className="w-full"
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                            <span className="text-s">左右偏移 (Horizontal)</span>
+                            <span className="font-mono font-semibold text-p">
+                                {vrHorizontal >= 0 ? `+${(vrHorizontal / 100).toFixed(2)}` : (vrHorizontal / 100).toFixed(2)} m
+                            </span>
+                        </div>
+                        <Md3Slider
+                            min={-60}
+                            max={60}
+                            step={2}
+                            value={vrHorizontal}
+                            onChange={(val) => setConfig("vr_overlay_horizontal", val)}
+                            className="w-full"
+                        />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                            <span className="text-s">字幕面板宽度 (Width)</span>
+                            <span className="font-mono font-semibold text-p">{(vrWidth / 100).toFixed(2)} m</span>
+                        </div>
+                        <Md3Slider
+                            min={35}
+                            max={120}
+                            step={2}
+                            value={vrWidth}
+                            onChange={(val) => setConfig("vr_overlay_width", val)}
+                            className="w-full"
+                        />
+                    </div>
+                </div>
+
                 <div className="px-4 py-4 flex flex-col gap-3">
                     <SectionNotice tone="success">
                         {localization.vr_overlay_status_desc[lang]}

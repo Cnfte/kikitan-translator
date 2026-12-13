@@ -13,6 +13,9 @@ namespace KikitanTranslator.Capture;
 public class Microphone : ICapture
 {
     public event OnData? OnDataReceived;
+    public event Action<int>? OnAudioLevelChanged;
+    private long _lastLevelReportTick;
+    private long _gateOpenUntilMs;
     private volatile bool _paused;
     private volatile bool _pttEnabled;
     private volatile bool _pttActive;
@@ -30,7 +33,7 @@ public class Microphone : ICapture
     public Microphone(string sileroModelPath, IErrorHandler errorHandler)
     {
         _engine = new MiniAudioEngine(backendPriority:[MiniAudioBackend.Wasapi, MiniAudioBackend.Oss]);
-        _vad = new(sileroModelPath);
+        _vad = new(sileroModelPath) { Threshold = 0.62f };
         _errorHandler = errorHandler;
     }
 
@@ -87,7 +90,9 @@ public class Microphone : ICapture
             _apmModifier = new WebRtcApmModifier(
                 device: _captureDevice,
                 aecEnabled: true,
-                agc1Enabled: true,
+                nsEnabled: true,
+                nsLevel: NoiseSuppressionLevel.High,
+                agc1Enabled: false,
                 hpfEnabled: true
             );
         } catch (Exception e)
@@ -191,6 +196,39 @@ public class Microphone : ICapture
         }
 
         _apmModifier?.Process(samples, samples.Length);
+
+        // Compute RMS energy & perceptual normalized level (0..100) matching UI VU meter 1:1
+        double sumSq = 0;
+        for (int i = 0; i < samples.Length; i++)
+        {
+            float s = samples[i];
+            sumSq += s * s;
+        }
+        float rms = samples.Length > 0 ? (float)Math.Sqrt(sumSq / samples.Length) : 0f;
+        int level = (int)Math.Clamp(Math.Round(Math.Pow(Math.Min(1.0, rms * 4.5), 0.65) * 100.0), 0, 100);
+
+        // Emit live VU meter level throttled to ~12 Hz
+        long nowTick = Environment.TickCount64;
+        if (nowTick - _lastLevelReportTick >= 80)
+        {
+            _lastLevelReportTick = nowTick;
+            OnAudioLevelChanged?.Invoke(level);
+        }
+
+        // Noise gate with 260ms hangover: matches UI VU threshold tick 1:1 and preserves natural word endings
+        int gateSetting = AppConfig.ConfigObject.MicNoiseGate;
+        if (gateSetting > 0)
+        {
+            if (level >= gateSetting)
+            {
+                _gateOpenUntilMs = nowTick + 260;
+            }
+            else if (nowTick > _gateOpenUntilMs)
+            {
+                OnDataReceived?.Invoke(new float[samples.Length], false);
+                return;
+            }
+        }
 
         bool part1 = _vad.SpeechDetection(samples.Slice(0, 480));
         bool part2 = _vad.SpeechDetection(samples.Slice(480, 480));

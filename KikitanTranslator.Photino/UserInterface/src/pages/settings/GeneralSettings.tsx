@@ -239,6 +239,16 @@ export default function GeneralSettings({
             {/* 2. Startup & System Tray */}
             <SettingsSection title={localization.startup_and_tray_title[lang]}>
                 <SettingsRow
+                    label={localization.auto_start_listening[lang]}
+                    description={localization.auto_start_listening_desc[lang]}
+                    control={
+                        <SwitchControl
+                            checked={!!state.config.auto_start_listening}
+                            onChange={(val) => setConfig("auto_start_listening", val)}
+                        />
+                    }
+                />
+                <SettingsRow
                     label={localization.launch_on_startup[lang]}
                     description={localization.launch_on_startup_desc[lang]}
                     control={
@@ -253,7 +263,7 @@ export default function GeneralSettings({
                     description={localization.minimize_to_tray_desc[lang]}
                     control={
                         <SwitchControl
-                            checked={state.config.minimize_to_tray_on_close ?? true}
+                            checked={!!state.config.minimize_to_tray_on_close}
                             onChange={(val) => setConfig("minimize_to_tray_on_close", val)}
                         />
                     }

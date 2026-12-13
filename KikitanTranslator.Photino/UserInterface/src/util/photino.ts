@@ -7,6 +7,8 @@ let microphoneChangedCallback: (() => void) | null = null;
 let notificationCallback: ((msg: string, level: number) => void) | null = null;
 let windowStateCallback: ((state: string) => void) | null = null;
 let updateProgressCallback: ((data: { percent: number; status: string; error?: string | null }) => void) | null = null;
+let micLevelCallback: ((level: number) => void) | null = null;
+let latencyCallback: ((ms: number) => void) | null = null;
 const requestCallbacks = new Map<string, (data: any) => void>();
 
 export function init() {
@@ -58,6 +60,14 @@ export function init() {
             return;
         } else if (response.method == "update_progress") {
             updateProgressCallback?.(data);
+
+            return;
+        } else if (response.method == "mic_level") {
+            micLevelCallback?.(typeof data?.level === "number" ? data.level : 0);
+
+            return;
+        } else if (response.method == "latency") {
+            latencyCallback?.(typeof data?.ms === "number" ? data.ms : 0);
 
             return;
         }
@@ -298,6 +308,14 @@ export function registerWindowStateCallback(callback: (state: string) => void) {
 
 export function registerUpdateProgressCallback(callback: (data: { percent: number; status: string; error?: string | null }) => void) {
     updateProgressCallback = callback;
+}
+
+export function registerMicLevelCallback(callback: (level: number) => void) {
+    micLevelCallback = callback;
+}
+
+export function registerLatencyCallback(callback: (ms: number) => void) {
+    latencyCallback = callback;
 }
 
 export function sendUiDebugLog(data: string) {

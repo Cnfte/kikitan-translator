@@ -23,44 +23,59 @@ import OverlaySettings from "./settings/OverlaySettings";
 import VrControlsSettings from "./settings/VrControlsSettings";
 import NetworkAdvancedSettings from "./settings/NetworkAdvancedSettings";
 
+export type SettingsPaneId = "general" | "engines" | "api" | "voice" | "overlays" | "vrchat" | "network";
+
 type SettingsProps = {
     state: app_state;
     md3Seed: Md3SeedId;
+    micLevel?: number;
+    requestedPane?: { pane: SettingsPaneId; seq: number } | null;
     onChangeMd3Seed: (seed: Md3SeedId) => void;
     onOpenChangelogs?: () => void;
     onOpenGuide?: () => void;
     onUpdateFound?: (remoteVersion: string) => void;
 };
 
-type PaneId = "general" | "engines" | "api" | "voice" | "overlays" | "vrchat" | "network";
-
 const LAST_PANE_KEY = "kikitan_last_settings_pane_v2";
+const VALID_PANES: SettingsPaneId[] = ["general", "engines", "api", "voice", "overlays", "vrchat", "network"];
 
 export default function SettingsPage({
     state,
     md3Seed,
+    micLevel = 0,
+    requestedPane,
     onChangeMd3Seed,
     onOpenChangelogs,
     onOpenGuide,
     onUpdateFound,
 }: SettingsProps) {
     const lang = state.config.language;
-    const [pane, setPane] = React.useState<PaneId>(() => {
-        const saved = localStorage.getItem(LAST_PANE_KEY) as PaneId | null;
-        if (saved && ["general", "engines", "api", "voice", "overlays", "vrchat", "network"].includes(saved)) {
+    const [pane, setPane] = React.useState<SettingsPaneId>(() => {
+        if (requestedPane && VALID_PANES.includes(requestedPane.pane)) {
+            return requestedPane.pane;
+        }
+        const saved = localStorage.getItem(LAST_PANE_KEY) as SettingsPaneId | null;
+        if (saved && VALID_PANES.includes(saved)) {
             return saved;
         }
         return "general";
     });
 
-    const selectPane = (next: PaneId) => {
+    React.useEffect(() => {
+        if (requestedPane && VALID_PANES.includes(requestedPane.pane)) {
+            setPane(requestedPane.pane);
+            localStorage.setItem(LAST_PANE_KEY, requestedPane.pane);
+        }
+    }, [requestedPane]);
+
+    const selectPane = (next: SettingsPaneId) => {
         setPane(next);
         localStorage.setItem(LAST_PANE_KEY, next);
     };
 
-    const navGroups: { group: string; items: { id: PaneId; icon: React.ReactNode; label: string }[] }[] = [
+    const navGroups: { group: string; items: { id: SettingsPaneId; icon: React.ReactNode; label: string }[] }[] = [
         {
-            group: "基础",
+            group: "基础与引擎",
             items: [
                 { id: "general", icon: <GeneralIcon sx={{ fontSize: 18 }} />, label: localization.settings_pane_general[lang] },
                 { id: "engines", icon: <EngineIcon sx={{ fontSize: 18 }} />, label: localization.settings_pane_engines[lang] },
@@ -76,7 +91,7 @@ export default function SettingsPage({
             ],
         },
         {
-            group: "系统",
+            group: "网络",
             items: [
                 { id: "network", icon: <NetworkIcon sx={{ fontSize: 18 }} />, label: localization.settings_pane_network[lang] },
             ],
@@ -87,10 +102,45 @@ export default function SettingsPage({
     const currentItem = allItems.find((i) => i.id === pane) ?? allItems[0];
 
     return (
-        <div className="flex h-full w-full overflow-hidden select-none">
-            {/* MD3 Navigation Drawer Pane */}
+        <div className="flex flex-col md:flex-row h-full w-full overflow-hidden select-none">
+            {/* Compact Horizontal Tab Strip on Narrow Windows (<768px) */}
+            <div
+                className="flex md:hidden items-center gap-1.5 px-3 py-2 border-b border-hairline overflow-x-auto shrink-0"
+                style={{ backgroundColor: "var(--md-sys-color-surface-container-low)" }}
+            >
+                {allItems.map((item) => {
+                    const active = pane === item.id;
+                    return (
+                        <ButtonBase
+                            key={item.id}
+                            onClick={() => selectPane(item.id)}
+                            sx={{
+                                height: 32,
+                                px: 1.5,
+                                borderRadius: "9999px",
+                                gap: 0.7,
+                                fontSize: "0.76rem",
+                                fontWeight: active ? 600 : 500,
+                                whiteSpace: "nowrap",
+                                flexShrink: 0,
+                                backgroundColor: active
+                                    ? "var(--md-sys-color-secondary-container)"
+                                    : "transparent",
+                                color: active
+                                    ? "var(--md-sys-color-on-secondary-container)"
+                                    : "var(--md-sys-color-on-surface-variant)",
+                            }}
+                        >
+                            {item.icon}
+                            <span>{item.label}</span>
+                        </ButtonBase>
+                    );
+                })}
+            </div>
+
+            {/* Single Clean MD3 Navigation Sidebar on Desktop (>=768px) */}
             <aside
-                className="w-52 md:w-56 shrink-0 border-r border-hairline px-3 py-3.5 flex flex-col justify-between overflow-y-auto"
+                className="hidden md:flex w-48 lg:w-52 shrink-0 border-r border-hairline px-3 py-3.5 flex-col justify-between overflow-y-auto"
                 style={{ backgroundColor: "var(--md-sys-color-surface-container-low)" }}
             >
                 <div className="flex flex-col gap-4">
@@ -121,13 +171,13 @@ export default function SettingsPage({
                                             sx={{
                                                 width: "100%",
                                                 justifyContent: "flex-start",
-                                                gap: 1.5,
-                                                px: 1.75,
-                                                py: 1.15,
+                                                gap: 1.4,
+                                                px: 1.6,
+                                                py: 1.05,
                                                 borderRadius: "9999px",
                                                 position: "relative",
                                                 zIndex: 1,
-                                                fontSize: "0.82rem",
+                                                fontSize: "0.81rem",
                                                 fontWeight: active ? 600 : 500,
                                                 color: active
                                                     ? "var(--md-sys-color-on-secondary-container)"
@@ -141,7 +191,15 @@ export default function SettingsPage({
                                             }}
                                         >
                                             {item.icon}
-                                            <span className="truncate">{item.label}</span>
+                                            <span className="truncate flex-1 text-left">{item.label}</span>
+                                            {item.id === "vrchat" &&
+                                                state.osc_vrchat_running &&
+                                                state.osc_vrchat_osc_disabled && (
+                                                    <span
+                                                        className="w-2 h-2 rounded-full shrink-0"
+                                                        style={{ backgroundColor: "var(--status-amber)" }}
+                                                    />
+                                                )}
                                         </ButtonBase>
                                     </div>
                                 );
@@ -156,12 +214,12 @@ export default function SettingsPage({
                 </div>
             </aside>
 
-            {/* Right Detail Pane with Animated Content Swap */}
+            {/* Right Detail Pane */}
             <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-                <div className="px-6 py-3.5 border-b border-hairline shrink-0 flex items-center justify-between">
+                <div className="px-6 py-3 border-b border-hairline shrink-0 flex items-center justify-between">
                     <div className="flex items-center gap-2.5 text-p">
                         <span
-                            className="w-8 h-8 rounded-full flex items-center justify-center"
+                            className="w-7 h-7 rounded-full flex items-center justify-center"
                             style={{
                                 backgroundColor: "var(--md-sys-color-primary-container)",
                                 color: "var(--md-sys-color-on-primary-container)",
@@ -169,10 +227,10 @@ export default function SettingsPage({
                         >
                             {currentItem.icon}
                         </span>
-                        <h3 className="text-[16px] font-semibold tracking-tight">{currentItem.label}</h3>
+                        <h3 className="text-[15.5px] font-semibold tracking-tight">{currentItem.label}</h3>
                     </div>
                     <span
-                        className="text-[11px] font-medium px-2.5 py-1 rounded-full hidden sm:inline"
+                        className="text-[11px] font-medium px-2.5 py-0.5 rounded-full hidden sm:inline"
                         style={{
                             backgroundColor: "var(--md-sys-color-surface-container-high)",
                             color: "var(--md-sys-color-on-surface-variant)",
@@ -185,9 +243,9 @@ export default function SettingsPage({
                 <div className="flex-1 overflow-y-auto px-6 py-5">
                     <motion.div
                         key={pane}
-                        initial={{ opacity: 0, y: 8 }}
+                        initial={{ opacity: 0, y: 6 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.2, ease: MD3_EMPHASIZED_EASE }}
+                        transition={{ duration: 0.18, ease: MD3_EMPHASIZED_EASE }}
                     >
                         {pane === "general" && (
                             <GeneralSettings
@@ -199,7 +257,11 @@ export default function SettingsPage({
                             />
                         )}
                         {pane === "engines" && (
-                            <EngineSettings state={state} onJumpToApi={() => selectPane("api")} />
+                            <EngineSettings
+                                state={state}
+                                micLevel={micLevel}
+                                onJumpToApi={() => selectPane("api")}
+                            />
                         )}
                         {pane === "api" && <ApiSettings state={state} />}
                         {pane === "voice" && <VoiceTtsSettings state={state} />}

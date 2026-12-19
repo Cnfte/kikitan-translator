@@ -1818,4 +1818,22 @@ export const localization = {
         cn: "默认关闭：打开软件后保持安静待机，避免日常中文聊天被误译并发送到 VRChat 聊天框；需要开机即译可手动开启。",
         kr: "일상 대화가 실수로 전송되지 않도록 기본값은 꺼짐입니다.",
     },
+    chatgpt_sub_title: {
+        en: "ChatGPT Subscription (OAuth)",
+        jp: "ChatGPT サブスクリプション (OAuth 連携)",
+        cn: "ChatGPT 订阅授权（免 API Key）",
+        kr: "ChatGPT 구독 (OAuth 연동)",
+    },
+    chatgpt_sub_desc: {
+        en: "Sign in with your ChatGPT Plus / Pro / Team account to translate directly using your subscription quota, with reasoning depth, 2x Fast Mode, and live usage bars.",
+        jp: "ChatGPT Plus / Pro / Team アカウントで OAuth 認証し、API キーなしでサブスクリプション枠を使って翻訳できます。",
+        cn: "直接授权你的 ChatGPT Plus / Pro / Team 订阅账号作为翻译引擎（免额外买 API 余额），支持自选模型、思考深度调节、2x 极速模式与实时额度用量查看。",
+        kr: "ChatGPT Plus / Pro / Team 계정으로 OAuth 인증하여 API 키 없이 구독 한도로 번역합니다.",
+    },
+    chatgpt_sub_not_authorized: {
+        en: "ChatGPT subscription is not signed in yet. Open Settings -> API & Models to authorize.",
+        jp: "ChatGPT サブスクリプションが未認証です。設定 -> API とモデルから認証してください。",
+        cn: "尚未授权 ChatGPT 订阅账号，请前往「设置 → API 密钥与服务商」完成授权登录。",
+        kr: "ChatGPT 구독 계정이 인증되지 않았습니다. 설정에서 먼저 로그인해 주세요.",
+    },
 };

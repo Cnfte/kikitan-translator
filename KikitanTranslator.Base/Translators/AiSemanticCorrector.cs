@@ -32,9 +32,26 @@ public static class AiSemanticCorrector
 
     private static async Task<string?> CorrectAsync(string text, string sourceLanguage, ConfigObject config)
     {
+        var prompt = string.IsNullOrWhiteSpace(config.AiSemanticCorrectionPrompt)
+            ? Constants.SEMANTIC_CORRECTION_PROMPT.Replace("[LANG_SRC]", sourceLanguage)
+            : config.AiSemanticCorrectionPrompt.Replace("[LANG_SRC]", sourceLanguage);
+
+        var choice = config.AiSemanticCorrectionProvider?.Trim().ToLowerInvariant() ?? "auto";
+        if ((choice == "chatgpt_sub" || (choice == "auto" && config.Translator == 8)) &&
+            ChatGptSubscriptionService.IsAuthorized(config))
+        {
+            var subResult = await ChatGptSubscriptionTranslator.RunOneShotAsync(prompt, text, config);
+            return string.IsNullOrWhiteSpace(subResult) ? text : subResult;
+        }
+
         var provider = ResolveProvider(config);
         if (provider == null)
         {
+            if (ChatGptSubscriptionService.IsAuthorized(config))
+            {
+                var subResult = await ChatGptSubscriptionTranslator.RunOneShotAsync(prompt, text, config);
+                return string.IsNullOrWhiteSpace(subResult) ? text : subResult;
+            }
             Log.Warning("[AI-CORRECT] No AI provider available for semantic correction");
             return text;
         }
@@ -52,10 +69,6 @@ public static class AiSemanticCorrector
             Log.Warning($"[AI-CORRECT] Provider {provider.Name} has no model configured");
             return text;
         }
-
-        var prompt = string.IsNullOrWhiteSpace(config.AiSemanticCorrectionPrompt)
-            ? Constants.SEMANTIC_CORRECTION_PROMPT.Replace("[LANG_SRC]", sourceLanguage)
-            : config.AiSemanticCorrectionPrompt.Replace("[LANG_SRC]", sourceLanguage);
 
         using var request = BuildRequest(provider, config, apiKey, model, text, prompt);
         var timer = Stopwatch.StartNew();

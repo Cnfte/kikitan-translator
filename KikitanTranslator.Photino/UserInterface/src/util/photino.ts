@@ -1,4 +1,4 @@
-import {app_state, proxy_config} from "./constants.ts";
+import {app_state, chatgpt_sub_model_info, chatgpt_sub_usage, proxy_config} from "./constants.ts";
 
 const pendingRequests = new Map();
 let recognitionCallback: ((r: string, t: string, f: boolean) => void) | null = null;
@@ -26,7 +26,7 @@ export function init() {
             microphoneChangedCallback?.();
 
             return;
-        } else if (response.method == "fetch_models" || response.method == "test_proxy" || response.method == "check_update" || response.method == "tts_action") {
+        } else if (response.method == "fetch_models" || response.method == "test_proxy" || response.method == "check_update" || response.method == "tts_action" || response.method == "chatgpt_sub_action") {
             const requestResponse = JSON.parse(response.data);
             const requestCallback = requestCallbacks.get(requestResponse.id);
             requestCallbacks.delete(requestResponse.id);
@@ -112,7 +112,7 @@ export function requestProxyTest(proxy: proxy_config, callback: (response: proxy
     sendRequest("test_proxy", {proxy}, callback as (data: any) => void);
 }
 
-function sendRequest(method: string, payload: object, callback: (data: any) => void) {
+function sendRequest(method: string, payload: object, callback: (data: any) => void, timeoutMs: number = 90000) {
     const id = `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 10)}`;
     requestCallbacks.set(id, callback);
 
@@ -123,7 +123,7 @@ function sendRequest(method: string, payload: object, callback: (data: any) => v
     }));
 
     // Don't hold on to the callback forever if the backend never answers
-    setTimeout(() => requestCallbacks.delete(id), 90000);
+    setTimeout(() => requestCallbacks.delete(id), timeoutMs);
 }
 
 export type modelsResponse = {
@@ -173,6 +173,30 @@ export type ttsActionResponse = {
 
 export function requestTtsAction(action: "test" | "stop" | "refresh_devices", callback?: (response: ttsActionResponse) => void) {
     sendRequest("tts_action", { action }, (data: any) => callback?.(data));
+}
+
+export type chatGptSubActionResponse = {
+    id: string;
+    ok: boolean;
+    email?: string | null;
+    plan_type?: string | null;
+    account_id?: string | null;
+    models?: string[] | null;
+    model_catalog?: chatgpt_sub_model_info[] | null;
+    usage?: chatgpt_sub_usage | null;
+    error?: string | null;
+}
+
+export function requestChatGptSubAction(
+    action: "login" | "cancel_login" | "import_codex" | "logout" | "usage" | "models",
+    callback?: (response: chatGptSubActionResponse) => void
+) {
+    sendRequest(
+        "chatgpt_sub_action",
+        { action },
+        (data: any) => callback?.(data),
+        action === "login" ? 200000 : 45000
+    );
 }
 
 export function applyPreset(presetId: string) {

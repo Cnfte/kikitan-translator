@@ -104,7 +104,45 @@ export type config = {
     translation_context_turns?: number;
     translation_tone?: "natural" | "polite" | "concise" | "cute";
     tts_echo_guard?: boolean;
+    chatgpt_sub_access_token?: string;
+    chatgpt_sub_refresh_token?: string;
+    chatgpt_sub_account_id?: string;
+    chatgpt_sub_email?: string;
+    chatgpt_sub_plan_type?: string;
+    chatgpt_sub_expires_at?: number;
+    chatgpt_sub_model?: string;
+    chatgpt_sub_reasoning_effort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+    chatgpt_sub_fast_mode?: boolean;
 }
+
+export type chatgpt_sub_model_info = {
+    slug: string;
+    display_name: string;
+    description?: string;
+    default_reasoning_level?: string;
+    supported_reasoning_levels?: string[];
+    priority?: number;
+};
+
+export type chatgpt_sub_usage = {
+    ok: boolean;
+    plan_type?: string;
+    allowed?: boolean;
+    limit_reached?: boolean;
+    primary_used_percent?: number | null;
+    primary_window_seconds?: number | null;
+    primary_reset_at?: number | null;
+    primary_reset_after_seconds?: number | null;
+    secondary_used_percent?: number | null;
+    secondary_window_seconds?: number | null;
+    secondary_reset_at?: number | null;
+    secondary_reset_after_seconds?: number | null;
+    has_credits?: boolean;
+    unlimited?: boolean;
+    credit_balance?: string | null;
+    updated_at?: number;
+    error?: string | null;
+};
 
 export type language_preset = {
     id: string;
@@ -198,6 +236,8 @@ export type app_state = {
     osc_last_mute_delta_ms?: number;
     osc_steamvr_running?: boolean;
     last_latency_ms?: number;
+    chatgpt_sub_usage?: chatgpt_sub_usage | null;
+    chatgpt_sub_models?: chatgpt_sub_model_info[] | null;
 }
 
 export type history_item = {

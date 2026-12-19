@@ -12,6 +12,7 @@ import {
     SettingsSection,
     SwitchControl,
 } from "../../components/UiPrimitives";
+import ChatGptSubscriptionCard from "../../components/ChatGptSubscriptionCard";
 
 type Props = {
     state: app_state;
@@ -442,6 +443,17 @@ export default function EngineSettings({ state, micLevel = 0, onJumpToApi }: Pro
                                 <StatusDot ready={!!state.config.glm_api_key?.trim()} />
                                 GLM ({localization.requires_paid_api_key[lang]})
                             </MenuItem>
+                            <MenuItem value={8}>
+                                <StatusDot
+                                    ready={
+                                        !!(
+                                            state.config.chatgpt_sub_access_token?.trim() ||
+                                            state.config.chatgpt_sub_refresh_token?.trim()
+                                        )
+                                    }
+                                />
+                                ChatGPT 订阅 (OAuth 授权 · 免 API Key)
+                            </MenuItem>
                             {(state.config.custom_providers ?? []).map((provider, index) => (
                                 <MenuItem key={provider.id} value={1000 + index}>
                                     <StatusDot ready={!!provider.api_key?.trim()} />
@@ -453,16 +465,22 @@ export default function EngineSettings({ state, micLevel = 0, onJumpToApi }: Pro
                     }
                 />
 
-                <SettingsRow
-                    label={localization.disable_thinking[lang]}
-                    description={localization.disable_thinking_details[lang]}
-                    control={
-                        <SwitchControl
-                            checked={!!state.config.disable_thinking}
-                            onChange={(val) => setConfig("disable_thinking", val)}
-                        />
-                    }
-                />
+                {state.config.translator === 8 && (
+                    <ChatGptSubscriptionCard state={state} compact onJumpToApi={onJumpToApi} />
+                )}
+
+                {state.config.translator !== 8 && (
+                    <SettingsRow
+                        label={localization.disable_thinking[lang]}
+                        description={localization.disable_thinking_details[lang]}
+                        control={
+                            <SwitchControl
+                                checked={!!state.config.disable_thinking}
+                                onChange={(val) => setConfig("disable_thinking", val)}
+                            />
+                        }
+                    />
+                )}
 
                 <SettingsRow
                     label={localization.translation_context_turns[lang]}
@@ -530,6 +548,7 @@ export default function EngineSettings({ state, micLevel = 0, onJumpToApi }: Pro
                                 <MenuItem value="auto">
                                     {localization.auto_follow_active_or_first?.[lang] ?? "自动跟随当前可用 API"}
                                 </MenuItem>
+                                <MenuItem value="chatgpt_sub">ChatGPT 订阅 (OAuth)</MenuItem>
                                 <MenuItem value="deepseek">DeepSeek</MenuItem>
                                 <MenuItem value="groq">Groq</MenuItem>
                                 <MenuItem value="openai">OpenAI</MenuItem>

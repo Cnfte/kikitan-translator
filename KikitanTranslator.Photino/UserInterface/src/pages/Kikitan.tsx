@@ -43,6 +43,8 @@ import {
     SegmentedControl,
 } from "../components/UiPrimitives";
 import type { SettingsPaneId } from "./Settings";
+import { formatModelDisplayName } from "../components/ChatGptSubscriptionCard";
+import { CodexBoltIcon } from "../components/CodexReasoningSlider";
 
 const STT_NAMES: Record<number, string> = {
     0: "Bing",
@@ -63,6 +65,7 @@ const TRANSLATOR_NAMES: Record<number, string> = {
     5: "DeepSeek",
     6: "Kimi",
     7: "GLM",
+    8: "ChatGPT 订阅",
 };
 
 type WorkspaceProps = {
@@ -101,12 +104,24 @@ export default function Kikitan({
 
     const sttLabel = STT_NAMES[state.config.recognizer] ?? "STT";
     const translatorLabel = React.useMemo(() => {
+        if (state.config.translator === 8) {
+            const slug = state.config.chatgpt_sub_model || "gpt-6.3-astra";
+            const liveMatch = (state.chatgpt_sub_models ?? []).find(
+                (m) => m.slug.toLowerCase() === slug.toLowerCase()
+            );
+            return liveMatch?.display_name || formatModelDisplayName(slug);
+        }
         if (state.config.translator >= 1000) {
             const custom = (state.config.custom_providers ?? [])[state.config.translator - 1000];
             return custom?.name || custom?.base_url || "Custom API";
         }
         return TRANSLATOR_NAMES[state.config.translator] ?? "Translator";
-    }, [state.config.translator, state.config.custom_providers]);
+    }, [
+        state.config.translator,
+        state.config.custom_providers,
+        state.config.chatgpt_sub_model,
+        state.chatgpt_sub_models,
+    ]);
 
     const handleSendManual = () => {
         if (!textInputValue.trim()) return;
@@ -311,9 +326,17 @@ export default function Kikitan({
                 <div className="flex items-center gap-2 shrink-0">
                     {onOpenSettingsPane && (
                         <span className="hidden min-[880px]:inline-flex">
-                            <Tooltip title="点击快速切换语音识别引擎或翻译大模型">
+                            <Tooltip
+                                title={
+                                    state.config.translator === 8
+                                        ? "点击管理 ChatGPT 订阅模型、思考深度、2x 加速与额度用量"
+                                        : "点击快速切换语音识别引擎或翻译大模型"
+                                }
+                            >
                                 <ButtonBase
-                                    onClick={() => onOpenSettingsPane("engines")}
+                                    onClick={() =>
+                                        onOpenSettingsPane(state.config.translator === 8 ? "api" : "engines")
+                                    }
                                     sx={{
                                         height: 32,
                                         px: 1.4,
@@ -331,9 +354,41 @@ export default function Kikitan({
                                     }}
                                 >
                                     <TuneIcon sx={{ fontSize: 14 }} />
-                                    <span className="truncate max-w-[160px]">
+                                    <span className="truncate max-w-[165px]">
                                         {sttLabel} → {translatorLabel}
                                     </span>
+                                    {state.config.translator === 8 && state.config.chatgpt_sub_fast_mode && (
+                                        <span
+                                            className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full font-mono text-[10px] font-bold"
+                                            style={{
+                                                backgroundColor: "var(--codex-electric-soft)",
+                                                color: "var(--codex-electric)",
+                                                border: "1px solid var(--codex-electric-border)",
+                                            }}
+                                        >
+                                            <CodexBoltIcon active size={11} />
+                                            <span>2x</span>
+                                        </span>
+                                    )}
+                                    {state.config.translator === 8 &&
+                                        state.chatgpt_sub_usage?.ok &&
+                                        typeof state.chatgpt_sub_usage.primary_used_percent === "number" && (
+                                            <span
+                                                className="font-mono text-[10px] font-semibold px-1.5 py-0.2 rounded-full"
+                                                style={{
+                                                    backgroundColor:
+                                                        state.chatgpt_sub_usage.primary_used_percent >= 90
+                                                            ? "var(--md-sys-color-error-container)"
+                                                            : "var(--md-sys-color-secondary-container)",
+                                                    color:
+                                                        state.chatgpt_sub_usage.primary_used_percent >= 90
+                                                            ? "var(--md-sys-color-on-error-container)"
+                                                            : "var(--md-sys-color-on-secondary-container)",
+                                                }}
+                                            >
+                                                剩{Math.max(0, 100 - Math.round(state.chatgpt_sub_usage.primary_used_percent))}%
+                                            </span>
+                                        )}
                                 </ButtonBase>
                             </Tooltip>
                         </span>

@@ -65,6 +65,7 @@ public class Program
         messageHandler.RegisterHandler("apply_preset", new ApplyPreset(manager));
         messageHandler.RegisterHandler("tts_action", new TtsAction(manager));
         messageHandler.RegisterHandler("hotkey_state", new HotkeyState(manager));
+        messageHandler.RegisterHandler("chatgpt_sub_action", new ChatGptSubAction(manager));
 
         if (noUI)
         {

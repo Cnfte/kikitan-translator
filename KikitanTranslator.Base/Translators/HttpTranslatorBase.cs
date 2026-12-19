@@ -121,6 +121,10 @@ public abstract class HttpTranslatorBase : ITranslator
 
     protected abstract string? ParseResponse(string body);
 
+    internal static void RecordSharedContextTurn(string src, string tgt) => RecordContextTurn(src, tgt);
+
+    internal static string BuildSharedPrompt(string source, string target) => BuildPrompt(source, target);
+
     private static void RecordContextTurn(string src, string tgt)
     {
         if (string.IsNullOrWhiteSpace(src) || string.IsNullOrWhiteSpace(tgt)) return;

@@ -135,6 +135,9 @@ function App() {
                 case "CUSTOM_STT_NO_URL":
                     setNotification({ open: true, message: localization.stt_missing_custom_url[lang], severity });
                     break;
+                case "CHATGPT_SUB_NOT_AUTHORIZED":
+                    setNotification({ open: true, message: localization.chatgpt_sub_not_authorized[lang], severity });
+                    break;
                 default: {
                     const apiKeyError = /^([A-Z0-9_]+)_(NO_API_KEY|INVALID_API_KEY)$/.exec(message);
                     if (apiKeyError != null) {

@@ -28,6 +28,7 @@ import {
     ModelOptionMeta,
     SettingsSection,
 } from "../../components/UiPrimitives";
+import ChatGptSubscriptionCard from "../../components/ChatGptSubscriptionCard";
 
 const RECOMMENDED_MODELS: Record<string, ModelOptionMeta[]> = {
     deepseek: [
@@ -489,6 +490,8 @@ export default function ApiSettings({ state }: { state: app_state }) {
 
     return (
         <div className="flex flex-col gap-6 max-w-2xl">
+            <ChatGptSubscriptionCard state={state} />
+
             <SettingsSection
                 title={localization.translator_settings[language]}
                 description="点击任意服务商展开编辑 API Key、Base URL 与搜索式模型选择器（绿点表示已配置密钥）"

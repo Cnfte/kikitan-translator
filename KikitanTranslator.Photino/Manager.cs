@@ -49,6 +49,8 @@ public class AppState
     [JsonProperty("osc_last_mute_delta_ms")] public long OscLastMuteDeltaMs = -1;
     [JsonProperty("osc_steamvr_running")] public bool OscSteamVrRunning;
     [JsonProperty("last_latency_ms")] public long LastLatencyMs;
+    [JsonProperty("chatgpt_sub_usage")] public ChatGptUsageSnapshot? ChatGptSubUsage;
+    [JsonProperty("chatgpt_sub_models")] public List<ChatGptModelInfo>? ChatGptSubModels;
 }
 
 public class RecognitionData
@@ -100,6 +102,7 @@ public class Manager
     public void Shutdown()
     {
         _isShuttingDown = true;
+        try { ChatGptSubscriptionService.CancelPendingLogin(); } catch { }
         try { _vrControllerCts?.Cancel(); } catch { }
         try { _vrControllerToggleEvent?.Dispose(); } catch { }
         try { _vrControllerCts?.Dispose(); } catch { }
@@ -215,6 +218,30 @@ public class Manager
 
         // Cloud update check via gx.txt (VERSION + RELEASES_URL)
         _ = Task.Run(CheckForUpdateAsync);
+
+        // Live ChatGPT subscription quota & model catalog sync
+        ChatGptSubscriptionService.OnUsageUpdated += snap =>
+        {
+            _appState.ChatGptSubUsage = snap;
+            SendUpdateToUI();
+        };
+        ChatGptSubscriptionService.OnModelsUpdated += catalog =>
+        {
+            _appState.ChatGptSubModels = catalog;
+            SendUpdateToUI();
+        };
+        if (ChatGptSubscriptionService.IsAuthorized())
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(1000);
+                if (!_isShuttingDown)
+                {
+                    await ChatGptSubscriptionService.FetchModelCatalogAsync();
+                    await ChatGptSubscriptionService.FetchUsageAsync(force: true);
+                }
+            });
+        }
         
         AppConfig.OnUpdate += () =>
         {
@@ -597,9 +624,37 @@ public class Manager
                 return CreateProviderTranslator(ApiProviders.Kimi, suppressMissingKeyErrors);
             case 7:
                 return CreateProviderTranslator(ApiProviders.Glm, suppressMissingKeyErrors);
+            case 8:
+                return CreateChatGptSubscriptionTranslator(suppressMissingKeyErrors);
             default:
                 return CreateCustomTranslator(suppressMissingKeyErrors);
         }
+    }
+
+    private ITranslator? CreateChatGptSubscriptionTranslator(bool suppressMissingKeyErrors)
+    {
+        if (!ChatGptSubscriptionService.IsAuthorized())
+        {
+            if (!suppressMissingKeyErrors)
+            {
+                Log.Error("[CHATGPT-SUB] ChatGPT subscription is not authorized");
+                _errorHandler.OnError("CHATGPT_SUB_NOT_AUTHORIZED");
+            }
+            return null;
+        }
+
+        ChatGptSubscriptionService.TriggerBackgroundUsageRefresh(60);
+        return new ChatGptSubscriptionTranslator();
+    }
+
+    public void SyncChatGptUsage(ChatGptUsageSnapshot? usage)
+    {
+        _appState.ChatGptSubUsage = usage;
+    }
+
+    public void SyncChatGptModels(List<ChatGptModelInfo>? models)
+    {
+        _appState.ChatGptSubModels = models;
     }
 
     /// <summary>

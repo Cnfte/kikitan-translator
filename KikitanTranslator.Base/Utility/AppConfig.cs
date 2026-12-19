@@ -1379,6 +1379,114 @@ public class ConfigObject : INotifyPropertyChanged
         }
     }
 
+    // --- v2.9.0: ChatGPT Subscription OAuth Translator (Codex Responses + Reasoning Effort + 2x Fast Mode + Quota) ---
+    [JsonProperty("chatgpt_sub_access_token")] private string _chatGptSubAccessToken = "";
+
+    [JsonIgnore]
+    public string ChatGptSubAccessToken
+    {
+        get => _chatGptSubAccessToken ?? "";
+        set { var next = value ?? ""; if (_chatGptSubAccessToken != next) { _chatGptSubAccessToken = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("chatgpt_sub_refresh_token")] private string _chatGptSubRefreshToken = "";
+
+    [JsonIgnore]
+    public string ChatGptSubRefreshToken
+    {
+        get => _chatGptSubRefreshToken ?? "";
+        set { var next = value ?? ""; if (_chatGptSubRefreshToken != next) { _chatGptSubRefreshToken = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("chatgpt_sub_account_id")] private string _chatGptSubAccountId = "";
+
+    [JsonIgnore]
+    public string ChatGptSubAccountId
+    {
+        get => _chatGptSubAccountId ?? "";
+        set { var next = value ?? ""; if (_chatGptSubAccountId != next) { _chatGptSubAccountId = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("chatgpt_sub_email")] private string _chatGptSubEmail = "";
+
+    [JsonIgnore]
+    public string ChatGptSubEmail
+    {
+        get => _chatGptSubEmail ?? "";
+        set { var next = value ?? ""; if (_chatGptSubEmail != next) { _chatGptSubEmail = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("chatgpt_sub_plan_type")] private string _chatGptSubPlanType = "";
+
+    [JsonIgnore]
+    public string ChatGptSubPlanType
+    {
+        get => _chatGptSubPlanType ?? "";
+        set { var next = value ?? ""; if (_chatGptSubPlanType != next) { _chatGptSubPlanType = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("chatgpt_sub_expires_at")] private long _chatGptSubExpiresAt;
+
+    [JsonIgnore]
+    public long ChatGptSubExpiresAt
+    {
+        get => _chatGptSubExpiresAt;
+        set { if (_chatGptSubExpiresAt != value) { _chatGptSubExpiresAt = value; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("chatgpt_sub_model")] private string _chatGptSubModel = "gpt-6.3-astra";
+
+    [JsonIgnore]
+    public string ChatGptSubModel
+    {
+        get => string.IsNullOrWhiteSpace(_chatGptSubModel) ? "gpt-6.3-astra" : _chatGptSubModel;
+        set { var next = string.IsNullOrWhiteSpace(value) ? "gpt-6.3-astra" : value.Trim(); if (_chatGptSubModel != next) { _chatGptSubModel = next; OnPropertyChanged(); } }
+    }
+
+    [JsonProperty("chatgpt_sub_reasoning_effort")] private string _chatGptSubReasoningEffort = "low";
+
+    [JsonIgnore]
+    public string ChatGptSubReasoningEffort
+    {
+        get => _chatGptSubReasoningEffort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" or "max" ? _chatGptSubReasoningEffort : "low";
+        set
+        {
+            var next = value is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" or "max" ? value : "low";
+            if (_chatGptSubReasoningEffort != next) { _chatGptSubReasoningEffort = next; OnPropertyChanged(); }
+        }
+    }
+
+    [JsonProperty("chatgpt_sub_fast_mode")] private bool _chatGptSubFastMode;
+
+    [JsonIgnore]
+    public bool ChatGptSubFastMode
+    {
+        get => _chatGptSubFastMode;
+        set { if (_chatGptSubFastMode != value) { _chatGptSubFastMode = value; OnPropertyChanged(); } }
+    }
+
+    /// <summary>
+    /// Atomically updates ChatGPT subscription OAuth credentials and persists once.
+    /// </summary>
+    public void SetChatGptSubscriptionAuth(
+        string accessToken,
+        string refreshToken,
+        string accountId,
+        string email,
+        string planType,
+        long expiresAt)
+    {
+        _chatGptSubAccessToken = accessToken ?? "";
+        _chatGptSubRefreshToken = refreshToken ?? "";
+        _chatGptSubAccountId = accountId ?? "";
+        _chatGptSubEmail = email ?? "";
+        _chatGptSubPlanType = planType ?? "";
+        _chatGptSubExpiresAt = expiresAt;
+        OnPropertyChanged(nameof(ChatGptSubAccessToken));
+    }
+
+    public void ClearChatGptSubscriptionAuth() => SetChatGptSubscriptionAuth("", "", "", "", "", 0);
+
     /// <summary>
     /// Atomically applies a room/language preset and fires a single PropertyChanged notification
     /// so the audio/translation pipelines only restart once.

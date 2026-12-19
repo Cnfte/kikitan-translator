@@ -268,6 +268,9 @@ public class UpdateConfig(Manager manager) : IHandler
             case "translation_tone":
             case "tts_echo_guard":
             case "auto_start_listening":
+            case "chatgpt_sub_model":
+            case "chatgpt_sub_reasoning_effort":
+            case "chatgpt_sub_fast_mode":
                 TryApplyField(d.Field, d.Value);
                 doNotRestart = true;
 

@@ -15,7 +15,7 @@ namespace KikitanTranslator.Base.Translators;
 /// </summary>
 public sealed class ChatGptSubscriptionTranslator : ITranslator
 {
-    private const int MaxAttempts = 2;
+    private const int MaxAttempts = 3;
     private static readonly ConcurrentDictionary<string, byte> EffortNoneRejected = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, byte> FastTierRejected = new(StringComparer.OrdinalIgnoreCase);
 
@@ -74,6 +74,20 @@ public sealed class ChatGptSubscriptionTranslator : ITranslator
         string effectiveEffort = reasoningEffort is "none" or "minimal" or "low" or "medium" or "high" or "xhigh" or "max"
             ? reasoningEffort
             : "low";
+
+        // Pre-clamp unsupported effort values using the live Codex model catalog so we never waste a 400 round-trip
+        var knownModel = ChatGptSubscriptionService.LastModelCatalog?
+            .FirstOrDefault(m => string.Equals(m.Slug, effectiveModel, StringComparison.OrdinalIgnoreCase));
+        if (knownModel?.SupportedReasoningLevels is { Count: > 0 } supported &&
+            !supported.Contains(effectiveEffort, StringComparer.OrdinalIgnoreCase))
+        {
+            effectiveEffort = effectiveEffort is "none" or "minimal"
+                ? supported[0]
+                : effectiveEffort is "max" or "xhigh"
+                    ? supported[^1]
+                    : (string.IsNullOrWhiteSpace(knownModel.DefaultReasoningLevel) ? supported[0] : knownModel.DefaultReasoningLevel);
+        }
+
         if (effectiveEffort is "none" or "minimal" && EffortNoneRejected.ContainsKey(effectiveModel))
         {
             effectiveEffort = "low";
@@ -118,7 +132,11 @@ public sealed class ChatGptSubscriptionTranslator : ITranslator
                             Log.Warning($"[{tag}] Model {effectiveModel} rejected service_tier=priority; retrying standard tier");
                             continue;
                         }
-                        if (includeReasoning && errBody.Contains("reasoning", StringComparison.OrdinalIgnoreCase))
+                        if (includeReasoning &&
+                            (errBody.Contains("reasoning", StringComparison.OrdinalIgnoreCase) ||
+                             errBody.Contains("effort", StringComparison.OrdinalIgnoreCase) ||
+                             errBody.Contains("supported values", StringComparison.OrdinalIgnoreCase) ||
+                             errBody.Contains($"'{effectiveEffort}'", StringComparison.OrdinalIgnoreCase)))
                         {
                             if (effectiveEffort is "none" or "minimal")
                             {
@@ -152,8 +170,8 @@ public sealed class ChatGptSubscriptionTranslator : ITranslator
                     return null;
                 }
 
-                string? parsed = await ParseStreamOrJsonAsync(resp);
-                Log.Debug($"[{tag}] Completed: model={effectiveModel}, effort={effectiveEffort}, fast={useFast}, elapsedMs={timer.ElapsedMilliseconds}");
+                string? parsed = await ParseStreamOrJsonAsync(resp, tag);
+                Log.Debug($"[{tag}] Completed: model={effectiveModel}, effort={effectiveEffort}, fast={useFast}, elapsedMs={timer.ElapsedMilliseconds}, resultChars={parsed?.Length ?? 0}");
                 return parsed?.Trim();
             }
             catch (Exception ex)
@@ -211,22 +229,26 @@ public sealed class ChatGptSubscriptionTranslator : ITranslator
         return req;
     }
 
-    private static async Task<string?> ParseStreamOrJsonAsync(HttpResponseMessage resp)
+    private static async Task<string?> ParseStreamOrJsonAsync(HttpResponseMessage resp, string tag)
     {
         var contentType = resp.Content.Headers.ContentType?.MediaType ?? "";
-        if (!contentType.Contains("event-stream", StringComparison.OrdinalIgnoreCase))
+        if (contentType.Contains("json", StringComparison.OrdinalIgnoreCase))
         {
-            string raw = await resp.Content.ReadAsStringAsync();
-            if (!raw.TrimStart().StartsWith("data:", StringComparison.Ordinal))
-            {
-                return ExtractOutputTextFromResponseObject(raw);
-            }
-            return ParseSsePayload(raw);
+            string rawJson = await resp.Content.ReadAsStringAsync();
+            var fromJson = ExtractOutputTextFromResponseObject(rawJson);
+            if (!string.IsNullOrWhiteSpace(fromJson)) return fromJson;
+            return ParseSsePayload(rawJson, tag);
         }
 
+        // Codex Responses API frequently omits Content-Type on SSE responses and starts with "event: response.created".
+        // Stream line-by-line by default, while also supporting non-SSE single JSON responses as a fallback.
         var deltaBuf = new StringBuilder();
+        var rawFallback = new StringBuilder();
         string? doneText = null;
+        string? partText = null;
+        string? itemText = null;
         string? completedText = null;
+        int dataLineCount = 0;
 
         await using var stream = await resp.Content.ReadAsStreamAsync();
         using var reader = new StreamReader(stream, Encoding.UTF8);
@@ -235,23 +257,47 @@ public sealed class ChatGptSubscriptionTranslator : ITranslator
         {
             string? line = await reader.ReadLineAsync();
             if (line == null) break;
-            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
 
-            string data = line[5..].Trim();
+            if (rawFallback.Length < 8192)
+            {
+                rawFallback.Append(line).Append('\n');
+            }
+
+            var trimmed = line.Trim();
+            if (!trimmed.StartsWith("data:", StringComparison.Ordinal)) continue;
+
+            string data = trimmed[5..].Trim();
             if (data.Length == 0 || data == "[DONE]") continue;
 
-            ProcessSseJson(data, deltaBuf, ref doneText, ref completedText);
+            dataLineCount++;
+            ProcessSseJson(data, tag, deltaBuf, ref doneText, ref partText, ref itemText, ref completedText);
         }
 
         if (deltaBuf.Length > 0) return deltaBuf.ToString();
         if (!string.IsNullOrWhiteSpace(doneText)) return doneText;
-        return completedText;
+        if (!string.IsNullOrWhiteSpace(partText)) return partText;
+        if (!string.IsNullOrWhiteSpace(itemText)) return itemText;
+        if (!string.IsNullOrWhiteSpace(completedText)) return completedText;
+
+        if (dataLineCount == 0 && rawFallback.Length > 0)
+        {
+            var rawStr = rawFallback.ToString().Trim();
+            if (rawStr.StartsWith("{", StringComparison.Ordinal))
+            {
+                return ExtractOutputTextFromResponseObject(rawStr);
+            }
+        }
+
+        Log.Warning($"[{tag}] Empty translation parsed from HTTP {(int)resp.StatusCode} (contentType='{contentType}', dataLines={dataLineCount}): {Truncate(rawFallback.ToString().Trim(), 300)}");
+        return null;
     }
 
-    private static string? ParseSsePayload(string raw)
+    private static string? ParseSsePayload(string raw, string tag)
     {
         var deltaBuf = new StringBuilder();
         string? doneText = null;
+        string? partText = null;
+        string? itemText = null;
         string? completedText = null;
 
         foreach (var line in raw.Split('\n'))
@@ -260,15 +306,24 @@ public sealed class ChatGptSubscriptionTranslator : ITranslator
             if (!trimmed.StartsWith("data:", StringComparison.Ordinal)) continue;
             string data = trimmed[5..].Trim();
             if (data.Length == 0 || data == "[DONE]") continue;
-            ProcessSseJson(data, deltaBuf, ref doneText, ref completedText);
+            ProcessSseJson(data, tag, deltaBuf, ref doneText, ref partText, ref itemText, ref completedText);
         }
 
         if (deltaBuf.Length > 0) return deltaBuf.ToString();
         if (!string.IsNullOrWhiteSpace(doneText)) return doneText;
+        if (!string.IsNullOrWhiteSpace(partText)) return partText;
+        if (!string.IsNullOrWhiteSpace(itemText)) return itemText;
         return completedText;
     }
 
-    private static void ProcessSseJson(string json, StringBuilder deltaBuf, ref string? doneText, ref string? completedText)
+    private static void ProcessSseJson(
+        string json,
+        string tag,
+        StringBuilder deltaBuf,
+        ref string? doneText,
+        ref string? partText,
+        ref string? itemText,
+        ref string? completedText)
     {
         try
         {
@@ -291,9 +346,36 @@ public sealed class ChatGptSubscriptionTranslator : ITranslator
                     doneText = t.GetString();
                 }
             }
-            else if (evtType == "response.completed" && root.TryGetProperty("response", out var respEl))
+            else if (evtType == "response.content_part.done" && root.TryGetProperty("part", out var partEl) && partEl.ValueKind == JsonValueKind.Object)
+            {
+                if (partEl.TryGetProperty("text", out var pt) && pt.ValueKind == JsonValueKind.String)
+                {
+                    var s = pt.GetString();
+                    if (!string.IsNullOrWhiteSpace(s)) partText = s;
+                }
+            }
+            else if (evtType == "response.output_item.done" && root.TryGetProperty("item", out var itemEl) && itemEl.ValueKind == JsonValueKind.Object)
+            {
+                if (itemEl.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+                {
+                    var sb = new StringBuilder();
+                    foreach (var p in content.EnumerateArray())
+                    {
+                        if (p.TryGetProperty("text", out var txt) && txt.ValueKind == JsonValueKind.String)
+                        {
+                            sb.Append(txt.GetString());
+                        }
+                    }
+                    if (sb.Length > 0) itemText = sb.ToString();
+                }
+            }
+            else if ((evtType == "response.completed" || evtType == "response.done") && root.TryGetProperty("response", out var respEl))
             {
                 completedText = ExtractOutputTextFromElement(respEl);
+            }
+            else if (evtType == "response.failed" || evtType == "error")
+            {
+                Log.Error($"[{tag}] SSE stream reported {evtType}: {Truncate(json, 350)}");
             }
         }
         catch

@@ -4,6 +4,14 @@
 
 ---
 
+## v2.9.1 (2026-12-19)
+
+### 修复：ChatGPT 订阅翻译无输出（SSE 空 Content-Type 解析修复）
+- 修复 OpenAI `/backend-api/codex/responses` 返回流式 SSE 响应时省略 `Content-Type` 响应头且首行以 `event: response.created` 开头，导致此前解析逻辑误将其按单段 JSON 解析失败并返回空译文的问题。
+- 补齐 `response.content_part.done`、`response.output_item.done`、`response.done` 多层文本提取兜底与 `response.failed` / `error` 显式错误日志；同时支持按已拉取的模型目录自动对齐不支持的思考档位（如对不支持 `none` 的模型免 400 往返直接回落至最低有效档位 `low`），并将重试上限提高至 3 次。
+
+---
+
 ## v2.9.0 (2026-12-19)
 
 ### 新增：ChatGPT 订阅 OAuth 授权翻译引擎（免 API Key）
